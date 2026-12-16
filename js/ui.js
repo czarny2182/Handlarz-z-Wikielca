@@ -109,73 +109,86 @@ const UI = {
   },
 
   /* ---------- BIURO ---------- */
+  // stałe przypisanie do slotów: lead/trasa siedzi w swoim miejscu, dopóki nie zniknie
+  assignSlots(map, ids, n) {
+    while (map.length < n) map.push(null);
+    for (let i = 0; i < map.length; i++) if (map[i] !== null && !ids.includes(map[i])) map[i] = null;
+    ids.forEach(id => { if (!map.includes(id)) { const k = map.indexOf(null); if (k >= 0) map[k] = id; } });
+    return map;
+  },
+  leadMap: [],
+  tripMap: [],
+
   renderOffice() {
-    const G = Game, s = G.s, ind = G.ind(), rk = G.rankIndex();
-    const buffs = `<div class="buffs">${s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}" data-key="b-${escapeHtml(b.label)}">${escapeHtml(b.label)} · <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('')}</div>`;
+    const G = Game, s = G.s, rk = G.rankIndex();
     const st = G.carStats();
+    const buffs = `<div class="buffs">${s.buffs.length ? s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}" data-key="b-${escapeHtml(b.label)}">${escapeHtml(b.label)} · <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('') : '<div class="buff none" data-key="none">Brak aktywnych efektów</div>'}</div>`;
 
-    // trasa
-    let trips = '';
-    if (s.trips.length) {
-      trips = s.trips.map((t, i) => {
+    // --- sloty leadów (rozmowa dzieje się w slocie leada) ---
+    const call = s.callActive;
+    const leadIds = s.inbox.map(l => l.id).concat(call ? [call.lead.id] : []);
+    const nLead = G.inboxMax();
+    const lmap = this.assignSlots(this.leadMap, leadIds, nLead);
+    const blocked = !!call || G.calendarFull();
+    const leadSlot = (id, i) => {
+      let inner;
+      if (id === null) {
+        inner = `<div class="row slot-in empty-slot" data-key="e">${tile('inbox', '#2c2c2e')}<div class="row-main"><div class="row-title">${s.leads >= 1 ? 'Czekam na leada…' : 'Brak leadów w bazie'}</div><div class="row-sub">${s.leads >= 1 ? 'Wpadnie z bazy za chwilę' : 'Wyślij SMS-y albo kup bazę niżej'}</div></div></div>`;
+      } else if (call && call.lead.id === id) {
+        const l = call.lead;
+        inner = `<div class="row slot-in calling" data-key="c${id}">${tile('phone', C.green)}<div class="row-main"><div class="row-title">Dzwonisz: ${escapeHtml(l.client)}</div><div class="row-sub">Szansa na spotkanie ${Math.round(G.callChance(l) * 100)}%</div></div><div class="dots"><i></i><i></i><i></i></div><div class="ttl"><div class="ttl-fill green" data-smooth="call"></div></div></div>`;
+      } else {
+        const l = s.inbox.find(x => x.id === id);
+        const ts = TYPE_STYLE[l.type];
+        const tempIcon = { cold: 'snow', warm: 'sun', hot: 'flame' }[l.temp];
+        inner = `<div class="row slot-in lead" data-key="l${id}">
+          ${tile(ts.icon, ts.color)}
+          <div class="row-main">
+            <div class="row-title">${escapeHtml(l.client)}</div>
+            <div class="row-sub">${DATA.leadTypes[l.type].name} · <span class="temp ${l.temp}">${icon(tempIcon)}${DATA.leadTemps[l.temp].name}</span> · ${l.dist} km</div>
+            <div class="row-meta"><b>${fmtMoney(G.leadPayout(l))}</b> · rozmowa ${Math.round(G.callChance(l) * 100)}% · podpis ${Math.round(G.closeChance(l.type) * 100)}%</div>
+          </div>
+          <button class="call-btn" data-act="call" data-id="${l.id}" ${blocked ? 'disabled' : ''} aria-label="Zadzwoń">${icon('phone')}</button>
+          <div class="ttl"><div class="ttl-fill" data-smooth="ttl" data-ttl="${l.id}"></div></div>
+        </div>`;
+      }
+      return `<div class="slot" data-key="L${i}">${inner}</div>`;
+    };
+
+    // --- sloty kalendarza (trasy) ---
+    const tmap = this.assignSlots(this.tripMap, s.trips.map(t => t.id), CALENDAR_MAX);
+    const tripSlot = (id, i) => {
+      const idx = id === null ? -1 : s.trips.findIndex(t => t.id === id);
+      const t = idx >= 0 ? s.trips[idx] : null;
+      let inner;
+      if (!t) {
+        inner = `<div class="row slot-in empty-slot" data-key="e">${tile('calendar', '#2c2c2e')}<div class="row-main"><div class="row-title">Wolny termin</div><div class="row-sub">Umów klienta z leadów</div></div></div>`;
+      } else {
         const ts = TYPE_STYLE[t.type];
-        if (i === 0 && t.state === 'driving') {
-          return `<div class="row trip" data-key="t${t.id}-d">
-            <div class="trip-head">${tile(ts.icon, ts.color)}<div class="row-main"><div class="row-title">${escapeHtml(t.client)}</div><div class="row-sub">${DATA.leadTypes[t.type].name} · ${t.dist} km · podpis ${fmtPct(t.close)}${t.risk ? ` · mandat ${f1(t.risk)}%` : ''}</div></div><div class="row-val" data-live="tripLeft"></div></div>
-            <div class="track"><div class="track-fill" data-smooth="trip"></div><div class="track-car" data-smooth="tripcar"><i>${icon('car')}</i></div></div>
-          </div>`;
+        if (idx === 0 && t.state === 'driving') {
+          inner = `<div class="row slot-in trip" data-key="t${id}d">${tile(ts.icon, ts.color)}<div class="row-main"><div class="row-title">${escapeHtml(t.client)}</div><div class="row-sub">${t.dist} km · podpis ${Math.round(t.close * 100)}%${t.risk ? ` · mandat ${f1(t.risk)}%` : ''}</div></div><div class="row-val" data-live="tripLeft"></div>
+            <div class="track"><div class="track-fill" data-smooth="trip"></div><div class="track-car" data-smooth="tripcar"><i>${icon('car')}</i></div></div></div>`;
+        } else if (idx === 0 && t.state === 'nofuel') {
+          inner = `<div class="row slot-in warn" data-key="t${id}n">${tile('fuel', C.red)}<div class="row-main"><div class="row-title">Pusty bak</div><div class="row-sub">${escapeHtml(t.client)} czeka · potrzeba ${f1(G.tripFuel(t.dist, st))} l</div></div>${this.pill('Do pełna', 'refuel', undefined, undefined, 'blue')}</div>`;
+        } else {
+          inner = `<div class="row slot-in queued" data-key="t${id}q">${tile(ts.icon, ts.color)}<div class="row-main"><div class="row-title">${escapeHtml(t.client)}</div><div class="row-sub">W kolejce · ${t.dist} km · ok. ${Math.ceil(G.driveTime(t.dist, st))} s jazdy</div></div><button class="icon-btn" data-act="cancelTrip" data-id="${idx}" aria-label="Odwołaj">${icon('x')}</button></div>`;
         }
-        if (i === 0 && t.state === 'nofuel') {
-          return this.row({ key: `t${t.id}-n`, cls: 'warn', tile: tile('fuel', C.red), title: 'Pusty bak', sub: `Spotkanie z: ${escapeHtml(t.client)} czeka. Potrzeba ${f1(G.tripFuel(t.dist, st))} l.`, right: this.pill('Do pełna', 'refuel', undefined, undefined, 'blue') });
-        }
-        return this.row({ key: `t${t.id}-q`, tile: tile(ts.icon, ts.color), title: escapeHtml(t.client), sub: `${DATA.leadTypes[t.type].name} · ${t.dist} km · ok. ${Math.ceil(G.driveTime(t.dist, st))} s jazdy`, right: `<button class="icon-btn" data-act="cancelTrip" data-id="${i}" aria-label="Odwołaj">${icon('x')}</button>` });
-      }).join('');
-    } else {
-      trips = this.row({ key: 'notrip', tile: tile('calendar', '#3a3a3c'), title: '<span class="muted">Brak spotkań</span>', sub: 'Umów klienta z listy poniżej.' });
-    }
-
-    // skrzynka leadów
-    let inbox = '';
-    if (s.callActive) {
-      const l = s.callActive.lead;
-      inbox += `<div class="row calling" data-key="c${l.id}">${tile('phone', C.green)}<div class="row-main"><div class="row-title">Dzwonisz: ${escapeHtml(l.client)}</div><div class="row-sub">Szansa na spotkanie ${fmtPct(G.callChance(l))}</div></div><div class="dots"><i></i><i></i><i></i></div><div class="ttl"><div class="ttl-fill green" data-smooth="call"></div></div></div>`;
-    }
-    const blocked = !!s.callActive || G.calendarFull();
-    inbox += s.inbox.map(l => {
-      const ts = TYPE_STYLE[l.type];
-      const tempIcon = { cold: 'snow', warm: 'sun', hot: 'flame' }[l.temp];
-      return `<div class="row lead" data-key="l${l.id}">
-        ${tile(ts.icon, ts.color)}
-        <div class="row-main">
-          <div class="row-title">${escapeHtml(l.client)}</div>
-          <div class="row-sub">${DATA.leadTypes[l.type].name} · <span class="temp ${l.temp}">${icon(tempIcon)}${DATA.leadTemps[l.temp].name}</span> · ${l.dist} km</div>
-          <div class="row-meta"><b>${fmtMoney(G.leadPayout(l))}</b> · rozmowa ${Math.round(G.callChance(l) * 100)}% · podpis ${Math.round(G.closeChance(l.type) * 100)}%</div>
-        </div>
-        <button class="call-btn" data-act="call" data-id="${l.id}" ${blocked ? 'disabled' : ''} aria-label="Zadzwoń">${icon('phone')}</button>
-        <div class="ttl"><div class="ttl-fill" data-smooth="ttl" data-ttl="${l.id}"></div></div>
-      </div>`;
-    }).join('');
-    if (!s.callActive && !s.inbox.length) {
-      inbox += `<div class="empty" data-key="empty">${icon('inbox')}<div>${s.leads >= 1 ? 'Leady zaraz spłyną…' : 'Brak leadów. Wyślij SMS-y albo kup bazę.'}</div></div>`;
-    }
-    const inboxFoot = G.calendarFull() ? 'Kalendarz pełny — najpierw jedź na spotkania.' :
-      'Wiejskich przekonuje szacunek, premium prestiż auta, pilnych prędkość.';
+      }
+      return `<div class="slot" data-key="T${i}">${inner}</div>`;
+    };
 
     return `
-    <h1 class="large">Biuro</h1>
-    <div class="hero">
-      <div class="hero-label">Saldo</div>
-      <div class="hero-value" data-live="money"></div>
-      <div class="hero-sub">${ind.name} · ${DATA.ranks[rk].name}${s.rebirths ? ` · ×${f2(G.rebirthMult())}` : ''}</div>
-      <div class="meters">
-        <div class="meter"><div class="m-label">Leady</div><div class="m-val" data-live="leads"></div><div class="m-sub">w bazie</div></div>
-        <div class="meter"><div class="m-label">Paliwo</div><div class="m-val" data-live="fuelL"></div><div class="bar"><div class="bar-fill" data-live-bar="fuel"></div></div></div>
-        <div class="meter"><div class="m-label">Reputacja</div><div class="m-val" data-live="rep"></div><div class="bar"><div class="bar-fill purple" data-live-bar="rank"></div></div></div>
-      </div>
+    <div class="dash">
+      <div class="meter"><div class="m-label">Leady w bazie</div><div class="m-val" data-live="leads"></div><div class="bar"><div class="bar-fill blue" data-live-bar="leadsBar"></div></div></div>
+      <div class="meter"><div class="m-label">Paliwo</div><div class="m-val" data-live="fuelL"></div><div class="bar"><div class="bar-fill" data-live-bar="fuel"></div></div></div>
+      <div class="meter"><div class="m-label">Reputacja</div><div class="m-val" data-live="rep"></div><div class="bar"><div class="bar-fill purple" data-live-bar="rank"></div></div></div>
     </div>
+    <div class="sec-h">Leady<span data-live="leadCount"></span></div>
+    <div class="group slots">${lmap.map(leadSlot).join('')}</div>
+    <div class="sec-h">W trasie<span data-live="tripCount"></span></div>
+    <div class="group slots">${tmap.map(tripSlot).join('')}</div>
     ${buffs}
-    ${this.section('W trasie', trips, `${escapeHtml(G.car().name)} · ${Math.round(st.speed)} km/h · kalendarz ${s.trips.length}/${CALENDAR_MAX}`)}
-    ${this.section('Leady', inbox, inboxFoot, `${s.inbox.length}/${G.inboxMax()}`)}
+    <div class="sec-f">${escapeHtml(G.car().name)} · ${Math.round(st.speed)} km/h · ${f1(st.fuel)} l/100 km. Wiejskich przekonuje szacunek, premium prestiż auta, pilnych prędkość.</div>
     ${this.section('Pozyskiwanie', `
       ${this.row({ tile: tile('message', C.green), title: 'Wyślij SMS-y', sub: `<span data-live="smsInfo"></span>`, right: `<button class="pill" data-act="sms">Wyślij</button>` })}
       ${this.row({ tile: tile('inbox', C.blue), title: 'Kup 10 leadów', sub: `${fmtMoney(G.leadCost())} za sztukę`, right: this.pill(fmtMoney(10 * G.leadCost()), 'leads', 10, 10 * G.leadCost()) })}
@@ -185,7 +198,7 @@ const UI = {
     ${this.section('Stacja', `
       ${this.row({ tile: tile('fuel', C.orange), title: 'Do pełna', sub: `<span data-live="fuelPrice"></span>`, right: `<button class="pill" data-act="refuel"><span data-live="refuelCost"></span></button>` })}
       ${this.row({ tile: tile('drop', C.orange), title: 'Zatankuj 10 l', right: `<button class="pill" data-act="refuel" data-id="10"><span data-live="fuel10"></span></button>` })}
-    `, `Spalanie ${f1(st.fuel)} l/100 km. Ryzyko mandatu na trasie: ${f1(st.risk)}%.`)}
+    `, `Ryzyko mandatu na trasie: ${f1(st.risk)}%.`)}
     ${this.section('Zespół', `
       ${this.kv('Rozmowy zespołu', `<span data-live="autoRate"></span>/s`)}
       ${this.kv('Leady z reklamy', `<span data-live="adsRate"></span>/s`)}
@@ -503,7 +516,7 @@ const UI = {
     if (swap && !REDUCED && inner.animate) inner.animate([{ opacity: 0, transform: 'translateY(8px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 300, easing: EASE_OUT });
   },
   flashMoney() {
-    document.querySelectorAll('.hero [data-live="money"]').forEach(el => DOM.pop(el));
+    document.querySelectorAll('[data-live="money"]').forEach(el => DOM.pop(el));
   },
 
   /* ---------- płynne wartości: co klatkę, interpolowane między tickami ---------- */
@@ -557,7 +570,9 @@ const UI = {
       autoRate: f1(G.autoCallRate()),
       adsRate: f1(G.adsRate()),
       incomeRate: fmtMoney(G.autoCallRate() * G.teamChance() * G.commission()),
-      tripLeft: trip ? `${Math.max(0, Math.ceil(trip.left))} s` : ''
+      tripLeft: trip ? `${Math.max(0, Math.ceil(trip.left))} s` : '',
+      leadCount: `${s.inbox.length + (s.callActive ? 1 : 0)}/${G.inboxMax()}`,
+      tripCount: `kalendarz ${s.trips.length}/${CALENDAR_MAX}`
     };
     document.querySelectorAll('[data-live]').forEach(el => {
       const v = vals[el.dataset.live];
@@ -566,6 +581,7 @@ const UI = {
     const bars = {
       fuel: s.fuel / st.tank,
       rank: next ? (s.rep - curAt) / (next.at * ind.reqRep - curAt) : 1,
+      leadsBar: Math.min(1, s.leads / 100),
     };
     document.querySelectorAll('[data-live-bar]').forEach(el => {
       const v = bars[el.dataset.liveBar];

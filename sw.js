@@ -1,5 +1,5 @@
 /* Handlowiec Simulator — service worker (offline). Zmień wersję po każdej aktualizacji gry! */
-const CACHE = 'handlowiec-v4';
+const CACHE = 'handlowiec-v5';
 const FILES = [
   './',
   './index.html',

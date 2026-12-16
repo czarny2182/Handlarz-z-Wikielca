@@ -148,6 +148,7 @@ h1.large { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 8p
 .bar.big { height: 6px; border-radius: 3px; }
 .bar-fill { height: 100%; width: 0; background: var(--green); border-radius: inherit; transition: width .7s var(--spring), background-color .4s; }
 .bar-fill.purple { background: var(--purple); }
+.bar-fill.blue { background: var(--blue); }
 .bar-fill.low { background: var(--red); }
 
 /* ---------- Biuro: hero ---------- */
@@ -161,14 +162,45 @@ h1.large { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 8p
 .m-val { font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .m-sub { color: var(--text3); font-size: 12px; margin-top: 6px; }
 
-.buffs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
-.buffs:empty { margin: 0; }
+.buffs { display: flex; flex-wrap: nowrap; gap: 6px; height: 30px; margin: 10px 0 0; padding: 0 2px; overflow-x: auto; scrollbar-width: none; }
+.buffs::-webkit-scrollbar { display: none; }
+.buff { white-space: nowrap; flex-shrink: 0; line-height: 18px; }
+.buff.none { color: var(--text3); background: transparent; padding-left: 4px; }
+
+/* Biuro: kompaktowa tablica i stałe sloty — leady i trasy mieszczą się na jednym ekranie */
+.dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; background: var(--card); border-radius: 14px; padding: 9px 14px 10px; margin-top: 2px; }
+.dash .meter { min-width: 0; }
+.dash .m-label { font-size: 11px; }
+.dash .m-val { font-size: 17px; margin-top: 0; overflow: hidden; text-overflow: ellipsis; }
+.dash .bar { margin-top: 5px; height: 3px; }
+#tab-office .sec-h { margin: 14px 16px 6px; }
+.slots .slot { position: relative; height: 64px; }
+.slots .slot + .slot::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; border-top: .5px solid var(--sep); z-index: 2; }
+.slot-in.row { position: absolute; inset: 0; min-height: 0; padding: 6px 14px 10px; gap: 12px; }
+.slot-in .tile { width: 30px; height: 30px; }
+.slot-in .row-title { font-size: 16px; line-height: 20px; }
+.slot-in .row-sub { font-size: 13px; line-height: 16px; margin-top: 0; }
+.slot-in .row-meta { font-size: 12.5px; line-height: 16px; margin-top: 0; }
+.slot-in .row-title, .slot-in .row-sub, .slot-in .row-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-in .ttl { left: 56px; right: 14px; bottom: 5px; }
+.slot-in .call-btn { width: 40px; height: 40px; }
+.slot-in .call-btn .ic { width: 19px; height: 19px; }
+.empty-slot .row-title { color: var(--text3); }
+.empty-slot .row-sub { color: var(--text3); opacity: .7; }
+.empty-slot .tile { color: var(--text3); }
+.slot-in.trip { padding-bottom: 14px; }
+.slot-in.trip .row-main { align-self: flex-start; padding-top: 2px; }
+.slot-in.trip .row-val { align-self: flex-start; padding-top: 4px; }
+.slot-in.trip .track { position: absolute; left: 56px; right: 14px; bottom: 7px; margin: 0; height: 3px; }
+.slot-in.trip .track-car { top: -19px; }
+.slot-in.trip .track-car i { width: 18px; margin-left: -9px; }
+.slot-in.trip .track-car .ic { width: 18px; height: 18px; }
 .buff { font-size: 13px; padding: 6px 11px; border-radius: 999px; background: var(--card); }
 .buff.pos { color: var(--green); }
 .buff.neg { color: var(--red); }
 
 /* leady */
-.row.lead, .row.calling { padding-bottom: 14px; min-height: 84px; }
+
 .row.lead .row-title, .row.lead .row-sub, .row.lead .row-meta,
 .row.calling .row-title, .row.calling .row-sub,
 .row.trip .row-title, .row.trip .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -193,8 +225,6 @@ h1.large { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 8p
 .empty .ic { width: 30px; height: 30px; color: var(--text3); }
 
 /* trasa */
-.row.trip { display: block; padding: 12px 16px 16px; }
-.trip-head { display: flex; align-items: center; gap: 12px; }
 .track { position: relative; height: 4px; border-radius: 2px; background: rgba(120,120,128,.3); margin: 22px 2px 4px; }
 .track-fill { height: 100%; border-radius: 2px; background: var(--blue); width: 100%; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
 .track-car { position: absolute; top: -23px; left: 0; right: 0; color: #fff; pointer-events: none; will-change: transform; }

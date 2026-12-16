@@ -63,8 +63,14 @@ const DOM = {
     this.children(a, b, animate);
   },
 
+  inSlot(el) { return el.parentNode && el.parentNode.classList && el.parentNode.classList.contains('slot'); },
+
   enter(el) {
     if (REDUCED || !el.animate) return;
+    if (this.inSlot(el)) { // w slocie nic się nie rozsuwa: tylko płynna podmiana treści
+      el.animate([{ opacity: 0, transform: 'translateY(10px) scale(.98)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 380, easing: EASE_OUT });
+      return;
+    }
     const cs = getComputedStyle(el), h = el.offsetHeight;
     if (!h) return;
     el.style.overflow = 'hidden';
@@ -78,6 +84,12 @@ const DOM = {
   leave(el) {
     el.classList.add('leaving');
     if (REDUCED || !el.animate) { el.remove(); return; }
+    if (this.inSlot(el)) {
+      el.style.pointerEvents = 'none';
+      const a = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px) scale(.98)' }], { duration: 220, easing: EASE_IN, fill: 'forwards' });
+      a.onfinish = () => el.remove();
+      return;
+    }
     const cs = getComputedStyle(el), h = el.offsetHeight;
     el.style.overflow = 'hidden';
     el.style.pointerEvents = 'none';
