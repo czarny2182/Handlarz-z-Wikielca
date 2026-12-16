@@ -1,252 +1,286 @@
-/* Handlowiec Simulator — rysowanie auta w SVG (zmienia się z tuningiem) */
+/* Handlowiec Simulator — rysowanie prawdziwych modeli aut w SVG (z tuningiem) */
 'use strict';
 
-const BODY = {
-  // x0 tył, x1 przód, belt = linia maski/bagażnika, roofY, bx = baza tylnej szyby, rx1/rx2 = dach, wx = baza przedniej szyby, wr/wf = osie kół, clr = prześwit
-  sedan: { x0: 28, x1: 378, beltR: 104, beltF: 108, bx: 104, rx1: 158, rx2: 262, wx: 318, roofY: 62, wr: 92, wf: 306, bottom: 146 },
-  limo:  { x0: 18, x1: 386, beltR: 102, beltF: 106, bx: 96,  rx1: 152, rx2: 272, wx: 322, roofY: 60, wr: 86, wf: 314, bottom: 146 },
-  hatch: { x0: 58, x1: 352, beltR: 102, beltF: 110, bx: 64,  rx1: 92,  rx2: 238, wx: 294, roofY: 56, wr: 110, wf: 290, bottom: 146 },
-  wagon: { x0: 26, x1: 378, beltR: 102, beltF: 108, bx: 34,  rx1: 54,  rx2: 262, wx: 318, roofY: 62, wr: 92, wf: 306, bottom: 146 },
-  coupe: { x0: 36, x1: 372, beltR: 108, beltF: 114, bx: 80,  rx1: 160, rx2: 236, wx: 300, roofY: 70, wr: 98, wf: 300, bottom: 146 },
-  super: { x0: 34, x1: 378, beltR: 104, beltF: 122, bx: 96,  rx1: 168, rx2: 226, wx: 292, roofY: 80, wr: 96, wf: 304, bottom: 144 },
-  suv:   { x0: 34, x1: 372, beltR: 94,  beltF: 98,  bx: 40,  rx1: 52,  rx2: 262, wx: 306, roofY: 42, wr: 98, wf: 298, bottom: 140 }
-};
+const CAR_SCALE = 72;   // px na metr — wszystkie auta w tej samej skali
+const CAR_W = 520, CAR_GY = 170;
 
 function shade(hex, amt) {
   let c = hex.replace('#', '');
   if (c.length === 3) c = c.split('').map(x => x + x).join('');
   const n = parseInt(c, 16);
-  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  r = Math.max(0, Math.min(255, Math.round(r + amt * 255)));
-  g = Math.max(0, Math.min(255, Math.round(g + amt * 255)));
-  b = Math.max(0, Math.min(255, Math.round(b + amt * 255)));
-  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  const f = v => Math.max(0, Math.min(255, Math.round(v + amt * 255)));
+  return '#' + ((1 << 24) | (f((n >> 16) & 255) << 16) | (f((n >> 8) & 255) << 8) | f(n & 255)).toString(16).slice(1);
 }
+
+/* Zaokrąglony wielokąt / łamana: pts = [[x,y,r]...] w px */
+function roundedPath(pts, closed) {
+  const n = pts.length;
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const [x, y, r0] = pts[i];
+    const isEnd = !closed && (i === 0 || i === n - 1);
+    if (isEnd || !r0) { d += (d ? ' L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); continue; }
+    const p = pts[(i - 1 + n) % n], q = pts[(i + 1) % n];
+    const v1 = [p[0] - x, p[1] - y], v2 = [q[0] - x, q[1] - y];
+    const l1 = Math.hypot(...v1), l2 = Math.hypot(...v2);
+    const r = Math.min(r0, l1 / 2, l2 / 2);
+    const a = [x + v1[0] / l1 * r, y + v1[1] / l1 * r], b = [x + v2[0] / l2 * r, y + v2[1] / l2 * r];
+    d += (d ? ' L' : 'M') + a[0].toFixed(1) + ',' + a[1].toFixed(1) + ' Q' + x.toFixed(1) + ',' + y.toFixed(1) + ' ' + b[0].toFixed(1) + ',' + b[1].toFixed(1);
+  }
+  return closed ? d + ' Z' : d;
+}
+
+const RIMS = {
+  // domyślne felgi modeli
+  m_steel:   { f: .56, fill: '#b9bec5', stroke: '#8a9099', spokes: 0, cap: true },
+  m_vw:      { f: .62, fill: '#c8ccd2', stroke: '#8a9099', spokes: 5, w: 5 },
+  m_audi:    { f: .64, fill: '#cfd3d8', stroke: '#8a9099', spokes: 10, w: 2.6 },
+  m_bmw:     { f: .66, fill: '#c5c9cf', stroke: '#7d838c', spokes: 10, w: 2.8, double: true },
+  m_sport:   { f: .66, fill: '#2a2c30', stroke: '#55595f', spokes: 5, w: 4 },
+  m_merc:    { f: .66, fill: '#d6d9de', stroke: '#8a9099', spokes: 7, w: 4.5 },
+  m_porsche: { f: .70, fill: '#d0d3d8', stroke: '#7d838c', spokes: 5, w: 4.5 },
+  m_lux:     { f: .70, fill: '#dfe2e6', stroke: '#9aa0a6', spokes: 14, w: 2 },
+  m_amg:     { f: .70, fill: '#1e1f22', stroke: '#44474c', spokes: 5, w: 5.5, double: true },
+  m_lambo:   { f: .72, fill: '#26282b', stroke: '#4a4d52', spokes: 5, w: 3.5, double: true },
+  m_bugatti: { f: .72, fill: '#c9ccd1', stroke: '#7d838c', spokes: 10, w: 2.2 },
+  // części
+  rim_steel:  { f: .56, fill: '#c9ccd1', stroke: '#9aa0a6', spokes: 0, cap: true },
+  rim_alu17:  { f: .64, fill: '#d9dde2', stroke: '#9aa0a6', spokes: 5, w: 5 },
+  rim_bbs:    { f: .68, fill: '#c9a227', stroke: '#8a6512', spokes: 12, w: 1.4, mesh: true },
+  rim_forged: { f: .72, fill: '#18191b', stroke: '#3d4045', spokes: 6, w: 4 },
+  w_goldcaps: { f: .58, fill: '#f2c200', stroke: '#a17d00', spokes: 8, w: 2, cap: true },
+  u_rotiform: { f: .78, fill: '#eceef1', stroke: '#7c838c', spokes: 16, w: 1.6 }
+};
 
 function carSVG(carId, parts, opts) {
   opts = opts || {};
-  const car = carById(carId);
-  const B = BODY[car.body] || BODY.sedan;
+  const car = carById(carId), M = MODELS[carId];
   const P = parts || {};
-  const has = id => Object.values(P).includes(id);
+  const S = CAR_SCALE;
+  const ox = (CAR_W - M.L * S) / 2;
+  const X = x => ox + x * S;
   const uid = 'c' + Math.random().toString(36).slice(2, 7);
+  const mono = !!opts.mono;
 
-  // --- lakier / oklejenie ---
-  let paint = car.color, paintFill = car.color, extraDefs = '';
-  if (P.wrap === 'u_wrapgold') {
-    paintFill = `url(#${uid}gold)`; paint = '#d4af37';
-    extraDefs += `<linearGradient id="${uid}gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c8"/><stop offset=".35" stop-color="#e3b93c"/><stop offset=".6" stop-color="#8a6512"/><stop offset="1" stop-color="#f2d26b"/></linearGradient>`;
-  } else if (P.wrap === 'u_wrapmatte') { paint = '#1c1c1e'; paintFill = '#1c1c1e'; }
-  if (paintFill === paint) {
-    extraDefs += `<linearGradient id="${uid}paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(paint, 0.18)}"/><stop offset=".55" stop-color="${paint}"/><stop offset="1" stop-color="${shade(paint, -0.18)}"/></linearGradient>`;
-    paintFill = P.wrap === 'u_wrapmatte' ? paint : `url(#${uid}paint)`;
-  }
-
-  // --- zawieszenie / prześwit ---
+  // zawieszenie
   let drop = 0, tilt = 0;
-  if (P.susp === 'susp_cheap') drop = 5;
-  if (P.susp === 'susp_kw') drop = 8;
-  if (P.susp === 'w_springs') { drop = 11; tilt = 1.6; }
-  if (P.susp === 'u_airride') drop = 16;
-  if (car.body === 'suv' && !P.susp) drop = -4;
+  if (P.susp === 'susp_cheap') drop = 0.04;
+  if (P.susp === 'susp_kw') drop = 0.06;
+  if (P.susp === 'w_springs') { drop = 0.09; tilt = 1.2; }
+  if (P.susp === 'u_airride') drop = 0.13;
+  const Y = y => CAR_GY - (y - drop) * S;          // nadwozie (opuszczone)
+  const YW = y => CAR_GY - y * S;                   // koła (na ziemi)
 
-  const wide = P.body === 'u_widebody';
-  const groundY = 176;
-  const tireR = car.body === 'suv' ? 31 : car.body === 'hatch' ? 25 : 28;
-  const wheelY = groundY - tireR;
-  const by = wheelY - B.bottom + drop + 2; // przesunięcie nadwozia w pionie
-  const archR = tireR + 4;
-
-  // --- obrys nadwozia ---
-  const body = `M${B.x0},${B.bottom - 6}
-    L${B.x0},${B.beltR + 8} Q${B.x0},${B.beltR} ${B.x0 + 10},${B.beltR}
-    L${B.bx},${B.beltR} L${B.rx1},${B.roofY} L${B.rx2},${B.roofY} L${B.wx},${B.beltF}
-    L${B.x1 - 18},${B.beltF + 3} Q${B.x1},${B.beltF + 6} ${B.x1},${B.beltF + 20}
-    L${B.x1},${B.bottom - 6} Q${B.x1},${B.bottom} ${B.x1 - 8},${B.bottom}
-    L${B.wf + archR},${B.bottom} A${archR},${archR} 0 0 0 ${B.wf - archR},${B.bottom}
-    L${B.wr + archR},${B.bottom} A${archR},${archR} 0 0 0 ${B.wr - archR},${B.bottom}
-    L${B.x0 + 6},${B.bottom} Q${B.x0},${B.bottom} ${B.x0},${B.bottom - 6} Z`;
-
-  // --- szyby ---
-  const tint = P.windows === 'w_blacktint' ? '#050505' : P.windows === 'win_tint' ? '#1a2633' : '#7fb2d6';
-  const tintOp = P.windows === 'w_blacktint' ? 0.97 : P.windows === 'win_tint' ? 0.85 : 0.75;
-  const midX = (B.rx1 + B.rx2) / 2 + 6;
-  const winRear = `M${B.bx + 8},${B.beltR - 3} L${B.rx1 + 3},${B.roofY + 6} L${midX - 4},${B.roofY + 6} L${midX - 4},${B.beltR - 3} Z`;
-  const winFront = `M${midX + 4},${B.roofY + 6} L${B.rx2 - 1},${B.roofY + 6} L${B.wx - 10},${B.beltF - 3} L${midX + 4},${B.beltF - 3} Z`;
-
-  let g = ''; // warstwy nadwozia
-
-  // podświetlenie LED (pod autem, nie przesuwa się z nadwoziem)
-  let under = '';
-  if (P.underglow === 'w_led') {
-    under += `<ellipse class="glow" cx="${(B.x0 + B.x1) / 2}" cy="${groundY - 2}" rx="${(B.x1 - B.x0) / 2}" ry="9" fill="#c03cff" filter="url(#${uid}blur)" opacity=".9"/>`;
+  // kolory
+  let paint = car.color, defs = '';
+  const wrap = P.wrap;
+  if (wrap === 'u_wrapmatte') paint = '#1d1d1f';
+  let bodyFill = `url(#${uid}p)`;
+  if (mono) { paint = '#f5f5f7'; }
+  if (wrap === 'u_wrapgold' && !mono) {
+    defs += `<linearGradient id="${uid}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4c4"/><stop offset=".38" stop-color="#e0b43a"/><stop offset=".62" stop-color="#8f6a14"/><stop offset="1" stop-color="#efcd68"/></linearGradient>`;
+    paint = '#c9a227';
+  } else {
+    const matte = wrap === 'u_wrapmatte';
+    defs += `<linearGradient id="${uid}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(paint, matte ? 0.04 : 0.16)}"/><stop offset=".45" stop-color="${paint}"/><stop offset="1" stop-color="${shade(paint, matte ? -0.04 : -0.14)}"/></linearGradient>`;
   }
-  // cień
-  under = `<ellipse cx="${(B.x0 + B.x1) / 2}" cy="${groundY + 2}" rx="${(B.x1 - B.x0) / 2 + 6}" ry="6" fill="#000" opacity=".45"/>` + under;
+  defs += `<linearGradient id="${uid}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4250"/><stop offset="1" stop-color="#0d1015"/></linearGradient>`;
+  defs += `<filter id="${uid}b" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="7"/></filter>`;
+  defs += `<radialGradient id="${uid}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`;
 
-  // spojler (pod nadwoziem, żeby mocowanie było schowane)
+  // obrys nadwozia
+  const pts = M.profile.map(([x, y, r]) => [X(x), Y(y), r * S]);
+  const tireR = M.D / 2 * S;
+  const archR = tireR + 0.045 * S;
+  const sillY = Y(M.sill);
+  const arch = (cx, fromRight) => {
+    const cy = YW(M.D / 2);
+    const dy = cy - sillY; // >0 gdy próg powyżej środka koła
+    const dx = Math.sqrt(Math.max(1, archR * archR - dy * dy));
+    const large = dy < 0 ? 1 : 0;
+    return { a: cx + dx, b: cx - dx, cmd: `A${archR.toFixed(1)},${archR.toFixed(1)} 0 ${large} 0 ` };
+  };
+  const af = arch(X(M.wb[1])), ar = arch(X(M.wb[0]));
+  let body = roundedPath(pts, false);
+  body += ` L${af.a.toFixed(1)},${sillY.toFixed(1)} ${af.cmd}${af.b.toFixed(1)},${sillY.toFixed(1)}`;
+  body += ` L${ar.a.toFixed(1)},${sillY.toFixed(1)} ${ar.cmd}${ar.b.toFixed(1)},${sillY.toFixed(1)}`;
+  body += ` L${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)} Z`;
+  defs += `<clipPath id="${uid}c"><path d="${body}"/></clipPath>`;
+
+  const glassPts = M.glass.map(([x, y, r]) => [X(x), Y(y), r * S]);
+  const gFirst = M.glass[0], gLast = M.glass[M.glass.length - 1];
+  const belt = Math.min(gFirst[1], gLast[1]);
+  const roofPts = [...M.profile].sort((a, b) => b[1] - a[1]).slice(0, 2);
+  const roofY = roofPts[0][1], roofX = (roofPts[0][0] + roofPts[1][0]) / 2;
+  const deck = M.profile[3];
+  const front = M.L, rear = 0;
+
+  let under = '', g = '', over = '', fx = '';
+
+  // cień + LED
+  under += `<ellipse cx="${X(M.L / 2)}" cy="${CAR_GY + 1}" rx="${M.L * S * 0.56}" ry="9" fill="url(#${uid}s)"/>`;
+  if (P.underglow === 'w_led' && !mono) under += `<ellipse class="glow" cx="${X(M.L / 2)}" cy="${CAR_GY - 3}" rx="${M.L * S * 0.48}" ry="7" fill="#b84dff" filter="url(#${uid}b)"/>`;
+
+  // spojler (pod nadwoziem)
   if (P.spoiler === 'w_spoiler') {
-    const sx = B.x0 + 4, sy = B.beltR - 2;
-    g += `<g><rect x="${sx + 10}" y="${sy - 16}" width="4" height="16" fill="#333"/><rect x="${sx + 34}" y="${sy - 16}" width="4" height="16" fill="#333"/>
-      <path d="M${sx - 6},${sy - 22} L${sx + 52},${sy - 20} L${sx + 50},${sy - 14} L${sx - 4},${sy - 14} Z" fill="#e01b1b" stroke="#7a0000"/></g>`;
+    const sx = X(deck[0] + 0.05), sy = Y(deck[1]);
+    g += `<rect x="${sx + 8}" y="${sy - 15}" width="3" height="15" fill="#2a2a2a"/><rect x="${sx + 34}" y="${sy - 15}" width="3" height="15" fill="#2a2a2a"/>
+      <path d="M${sx - 8},${sy - 21} L${sx + 52},${sy - 19} L${sx + 50},${sy - 13} L${sx - 6},${sy - 13} Z" fill="#d81e1e"/>`;
+  }
+  // koło zapasowe G-klasy
+  if (M.spare) {
+    const [sx, sy, sr] = M.spare;
+    g += `<circle cx="${X(sx)}" cy="${Y(sy)}" r="${sr * S}" fill="#151515"/><circle cx="${X(sx)}" cy="${Y(sy)}" r="${sr * S * 0.82}" fill="${mono ? '#d2d2d7' : shade(paint, -0.05)}"/>`;
   }
 
-  g += `<path d="${body}" fill="${paintFill}" stroke="${shade(paint, -0.35)}" stroke-width="2" stroke-linejoin="round"/>`;
-  // połysk
-  g += `<path d="M${B.x0 + 12},${B.beltR + 6} L${B.x1 - 20},${B.beltF + 8}" stroke="#fff" stroke-opacity="${P.wrap === 'u_wrapmatte' ? 0.05 : 0.25}" stroke-width="3" stroke-linecap="round"/>`;
-  // linia drzwi
-  g += `<path d="M${midX},${B.roofY + 4} L${midX},${B.bottom - 4} M${B.wx - 16},${B.beltF} L${B.wx - 12},${B.bottom - 10}" stroke="${shade(paint, -0.3)}" stroke-width="1.5" fill="none" opacity=".7"/>`;
-  // klamki
-  g += `<rect x="${midX - 22}" y="${B.beltR + 8}" width="12" height="3" rx="1.5" fill="${shade(paint, -0.4)}"/><rect x="${B.wx - 40}" y="${B.beltF + 6}" width="12" height="3" rx="1.5" fill="${shade(paint, -0.4)}"/>`;
+  // karoseria
+  g += `<path d="${body}" fill="${mono ? '#f5f5f7' : bodyFill}"/>`;
+  // dolna część ciemniejsza + linia boczna (wewnątrz obrysu)
+  let inner = '';
+  if (!mono) {
+    inner += `<rect x="0" y="${Y(M.sill + 0.22)}" width="${CAR_W}" height="${0.4 * S}" fill="#000" opacity=".14"/>`;
+    inner += `<path d="M${X(0.05)},${Y(belt - 0.06)} L${X(front - 0.1)},${Y(belt - 0.12)}" stroke="#fff" stroke-opacity="${wrap === 'u_wrapmatte' ? 0.04 : 0.22}" stroke-width="2"/>`;
+    if (M.flares) [M.wb[0], M.wb[1]].forEach(x => { inner += `<circle cx="${X(x)}" cy="${YW(M.D / 2)}" r="${archR + 6}" fill="none" stroke="#111" stroke-width="7" opacity=".85"/>`; });
+    if (M.darkPillars) inner += `<rect x="0" y="${Y(roofY + 0.1)}" width="${CAR_W}" height="${(roofY - belt + 0.12) * S}" fill="#0e0f12" opacity=".0"/>`;
+    // karbonowa maska
+    if (P.hood === 'u_carbon') {
+      defs += `<pattern id="${uid}cf" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#1b1b1d"/><rect width="2.5" height="2.5" fill="#2e2f33"/><rect x="2.5" y="2.5" width="2.5" height="2.5" fill="#2e2f33"/></pattern>`;
+      inner += `<rect x="${X(gLast[0] + 0.02)}" y="${Y(belt + 0.4)}" width="${(front - gLast[0]) * S}" height="${0.46 * S}" fill="url(#${uid}cf)"/>`;
+    }
+    // C-line Bugatti
+    if (M.cline) inner += `<path d="M${X(2.95)},${Y(0.36)} C${X(2.55)},${Y(0.55)} ${X(2.45)},${Y(1.02)} ${X(1.85)},${Y(1.06)} L${X(1.45)},${Y(1.02)}" fill="none" stroke="#c9ccd1" stroke-width="5" stroke-linecap="round"/>`;
+    // wlot powietrza Huracána
+    if (M.intake) inner += `<path d="M${X(1.05)},${Y(0.55)} L${X(1.45)},${Y(0.92)} L${X(1.40)},${Y(0.55)} Z" fill="#111" opacity=".9"/>`;
+  }
+  // linie drzwi
+  M.cuts.forEach(x => { inner += `<line x1="${X(x)}" y1="${Y(belt)}" x2="${X(x - 0.03)}" y2="${Y(M.sill + 0.04)}" stroke="#000" stroke-opacity="${mono ? 0.18 : 0.28}" stroke-width="1.2"/>`; });
+  M.handles.forEach(x => { inner += `<rect x="${X(x)}" y="${Y(belt - 0.09)}" width="${0.2 * S}" height="2.6" rx="1.3" fill="#000" opacity="${mono ? 0.2 : 0.3}"/>`; });
+  g += `<g clip-path="url(#${uid}c)">${inner}</g>`;
+
   // szyby
-  g += `<path d="${winRear}" fill="${tint}" opacity="${tintOp}" stroke="#222" stroke-width="1"/><path d="${winFront}" fill="${tint}" opacity="${tintOp}" stroke="#222" stroke-width="1"/>`;
-  g += `<path d="M${B.rx1 + 10},${B.roofY + 10} L${B.rx1 + 24},${B.roofY + 10} L${B.rx1 + 8},${B.beltR - 6}" fill="#fff" opacity=".18"/>`;
-
-  // karbonowa maska
-  if (P.hood === 'u_carbon') {
-    extraDefs += `<pattern id="${uid}cf" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#1a1a1a"/><rect width="3" height="3" fill="#333"/><rect x="3" y="3" width="3" height="3" fill="#333"/></pattern>`;
-    g += `<path d="M${B.wx + 2},${B.beltF} L${B.x1 - 18},${B.beltF + 3} Q${B.x1 - 4},${B.beltF + 6} ${B.x1 - 2},${B.beltF + 12} L${B.wx + 4},${B.beltF + 8} Z" fill="url(#${uid}cf)" stroke="#000"/>`;
-  }
+  const tint = P.windows === 'w_blacktint' ? 0.98 : P.windows === 'win_tint' ? 0.92 : 0.85;
+  g += `<path d="${roundedPath(glassPts, true)}" fill="${mono ? '#1d1d1f' : `url(#${uid}g)`}" opacity="${mono ? 1 : tint}"/>`;
+  if (!mono && P.windows !== 'w_blacktint') g += `<path d="M${X(gFirst[0] + 0.35)},${Y(roofY - 0.08)} l${0.18 * S},0 l${-0.28 * S},${(roofY - belt - 0.12) * S} l${-0.12 * S},0 Z" fill="#fff" opacity=".08" clip-path="url(#${uid}c)"/>`;
+  M.pillars.forEach(x => { g += `<rect x="${X(x) - 3}" y="${Y(roofY)}" width="6" height="${(roofY - belt + 0.02) * S}" fill="${M.darkPillars ? '#111' : mono ? '#f5f5f7' : paint}" clip-path="url(#${uid}gc)"/>`; });
+  defs += `<clipPath id="${uid}gc"><path d="${roundedPath(glassPts, true)}"/></clipPath>`;
+  if (M.darkPillars && !mono) g += `<path d="M${X(gFirst[0])},${Y(roofY - 0.01)} L${X(gLast[0] - 0.35)},${Y(roofY - 0.01)}" stroke="#111" stroke-width="4"/>`;
+  // relingi
+  if (M.rails) { const [a, b, y] = M.rails; g += `<rect x="${X(a)}" y="${Y(y + 0.035)}" width="${(b - a) * S}" height="3.5" rx="1.7" fill="${mono ? '#d2d2d7' : '#2b2d31'}"/>`; }
+  // lusterko
+  g += `<path d="M${X(gLast[0] - 0.05)},${Y(belt + 0.02)} l${0.1 * S},${-0.06 * S} l0,${0.1 * S} l${-0.12 * S},0 Z" fill="${mono ? '#d2d2d7' : shade(paint, -0.1)}"/>`;
 
   // światła
-  const hlColor = P.lights === 'w_blue' ? '#4da3ff' : P.lights === 'lights_led' ? '#ffffff' : '#ffe9a8';
-  g += `<path d="M${B.x1 - 14},${B.beltF + 8} L${B.x1 - 1},${B.beltF + 11} L${B.x1 - 1},${B.beltF + 20} L${B.x1 - 16},${B.beltF + 17} Z" fill="${hlColor}" stroke="#333"/>`;
-  if (P.lights === 'w_blue' || P.lights === 'lights_led') {
-    g += `<path d="M${B.x1},${B.beltF + 14} L${B.x1 + 34},${B.beltF + 2} L${B.x1 + 34},${B.beltF + 34} Z" fill="${hlColor}" opacity=".25" filter="url(#${uid}blur)"/>`;
-  }
-  // tylne światło
-  g += `<rect x="${B.x0 - 1}" y="${B.beltR + 6}" width="7" height="14" rx="2" fill="#d0101a" stroke="#600"/>`;
-  // zderzaki
-  if (P.bumper === 'w_zipties') {
-    g += `<g transform="rotate(4 ${B.x1 - 20} ${B.bottom - 12})"><rect x="${B.x1 - 34}" y="${B.bottom - 20}" width="40" height="14" rx="4" fill="${shade(paint, -0.1)}" stroke="#111"/>
-      ${[0, 12, 24].map(o => `<line x1="${B.x1 - 28 + o}" y1="${B.bottom - 22}" x2="${B.x1 - 28 + o}" y2="${B.bottom - 4}" stroke="#eee" stroke-width="2"/>`).join('')}</g>`;
-  } else {
-    g += `<rect x="${B.x1 - 30}" y="${B.bottom - 18}" width="34" height="12" rx="4" fill="${shade(paint, -0.15)}" stroke="${shade(paint, -0.35)}"/>`;
-  }
-  g += `<rect x="${B.x0 - 4}" y="${B.bottom - 18}" width="30" height="12" rx="4" fill="${shade(paint, -0.15)}" stroke="${shade(paint, -0.35)}"/>`;
-  // intercooler
-  if (P.intercooler === 'ic_fmic') {
-    g += `<rect x="${B.x1 - 28}" y="${B.bottom - 16}" width="26" height="8" fill="#b8bec6" stroke="#555"/>${[0, 1, 2, 3, 4, 5].map(i => `<line x1="${B.x1 - 26 + i * 4}" y1="${B.bottom - 15}" x2="${B.x1 - 26 + i * 4}" y2="${B.bottom - 9}" stroke="#666"/>`).join('')}`;
-  }
-  // tablica rejestracyjna
-  g += `<rect x="${B.x0 + 1}" y="${B.beltR + 22}" width="22" height="8" fill="#fff" stroke="#333" stroke-width=".7"/><rect x="${B.x0 + 1}" y="${B.beltR + 22}" width="3" height="8" fill="#1d4ed8"/>`;
-
-  // bodykit: poszerzenia, splitter, progi
-  if (wide) {
-    [B.wr, B.wf].forEach(x => { g += `<path d="M${x - archR - 6},${B.bottom} A${archR + 6},${archR + 6} 0 0 1 ${x + archR + 6},${B.bottom}" fill="none" stroke="${shade(paint, -0.45)}" stroke-width="8"/>`;
-      [-1, 1].forEach(sg => { g += `<circle cx="${x + sg * (archR + 2) * 0.7}" cy="${B.bottom - (archR + 2) * 0.7}" r="1.6" fill="#ccc"/>`; }); });
-    g += `<path d="M${B.x1 - 36},${B.bottom + 1} L${B.x1 + 8},${B.bottom + 1} L${B.x1 + 8},${B.bottom + 5} L${B.x1 - 36},${B.bottom + 5} Z" fill="#111"/>`;
-    g += `<rect x="${B.wr + archR + 4}" y="${B.bottom - 3}" width="${B.wf - B.wr - 2 * archR - 8}" height="6" fill="#111"/>`;
-    g += `<path d="M${B.x0 + 4},${B.beltR} L${B.x0 + 30},${B.beltR - 6} L${B.x0 + 36},${B.beltR}" fill="#111"/>`;
+  if (!mono) {
+    const [hx, hy, hw, hh, shp] = M.hl;
+    const hlColor = P.lights === 'w_blue' ? '#5aa9ff' : P.lights === 'lights_led' ? '#ffffff' : '#e9eef5';
+    if (shp === 'round') g += `<circle cx="${X(hx)}" cy="${Y(hy)}" r="${hh * S / 2}" fill="${hlColor}" stroke="#444" stroke-width="1"/>`;
+    else if (shp === 'oval') g += `<ellipse cx="${X(hx)}" cy="${Y(hy)}" rx="${hw * S / 2}" ry="${hh * S / 2}" fill="${hlColor}" transform="rotate(-12 ${X(hx)} ${Y(hy)})"/>`;
+    else g += `<rect x="${X(hx - hw / 2)}" y="${Y(hy + hh / 2)}" width="${hw * S}" height="${hh * S}" rx="3" fill="${hlColor}"/>`;
+    if (P.lights === 'w_blue' || P.lights === 'lights_led') fx += `<ellipse cx="${X(front + 0.35)}" cy="${Y(hy)}" rx="${0.5 * S}" ry="${0.16 * S}" fill="${hlColor}" opacity=".35" filter="url(#${uid}b)"/>`;
+    const [tx, ty, tw, th] = M.tl;
+    g += `<rect x="${X(tx - tw / 2)}" y="${Y(ty + th / 2)}" width="${tw * S}" height="${th * S}" rx="2" fill="#b0141d"/>`;
   }
 
-  // naklejki JDM
-  if (P.stickers === 'w_jdm') {
-    g += `<g font-family="Arial Black,Arial" font-weight="900"><rect x="${B.wr + 40}" y="${B.beltR + 14}" width="40" height="14" fill="#fff" stroke="#e11"/><text x="${B.wr + 60}" y="${B.beltR + 25}" font-size="10" text-anchor="middle" fill="#e11">JDM</text>
-      <circle cx="${B.wr + 96}" cy="${B.beltR + 21}" r="7" fill="#fff"/><circle cx="${B.wr + 96}" cy="${B.beltR + 21}" r="4" fill="#e11"/>
-      <path d="M${B.wf - 70},${B.beltF + 12} l8,-6 l8,6 l-8,6 z" fill="#2ecc40"/><path d="M${B.wf - 62},${B.beltF + 12} l8,-6 l8,6 l-8,6 z" fill="#f5d90a"/></g>`;
-  }
-  // swap silnika — znaczek na błotniku
-  const engTag = { u_2jz: '2JZ', u_v8: 'V8', u_ev: '⚡EV' }[P.engine];
-  if (engTag) g += `<text x="${B.wf - 44}" y="${B.beltF + 34}" font-family="Arial Black,Arial" font-weight="900" font-size="11" fill="#ddd" stroke="#000" stroke-width=".6">${engTag}</text>`;
-  // turbo
-  if (P.turbo) g += `<text x="${B.wr + archR + 10}" y="${B.bottom - 8}" font-family="Arial Black,Arial" font-weight="900" font-size="9" fill="#ff8a00">${P.turbo === 'u_twin' ? 'TWIN TURBO' : 'TURBO'}</text>`;
-  // chip
-  const chipTag = { chip1: 'STAGE 1', chip2: 'STAGE 2', chip3: 'STAGE 3' }[P.chip];
-  if (chipTag) g += `<text x="${(B.wr + B.wf) / 2}" y="${B.bottom - 8}" font-family="Arial" font-weight="700" font-size="8" fill="#fff" opacity=".85" text-anchor="middle">${chipTag}</text>`;
-  // napis na szybie
-  if (P.reartext === 'w_tdi') g += `<text x="${(B.bx + midX) / 2 + 4}" y="${B.beltR - 8}" font-family="Arial Black,Arial" font-weight="900" font-size="9" fill="#fff" text-anchor="middle" transform="skewX(-8)">TDI POWER</text>`;
-  // choinki
-  if (P.scent) {
-    const n = P.scent === 'w_tree5' ? 5 : 1;
-    const cols = ['#2e8b3e', '#111', '#e0115f', '#f5d90a', '#0aa'];
-    for (let i = 0; i < n; i++) {
-      const x = B.wx - 22 - i * 6, y = B.roofY + 14;
-      g += `<line x1="${x}" y1="${B.roofY + 6}" x2="${x}" y2="${y}" stroke="#ddd" stroke-width=".8"/><path d="M${x},${y} l-5,12 l10,0 z" fill="${cols[i]}"/>`;
+  // ---- tuning na karoserii ----
+  if (!mono) {
+    if (P.intercooler === 'ic_fmic') g += `<rect x="${X(front - 0.08)}" y="${Y(0.52)}" width="${0.1 * S}" height="${0.14 * S}" fill="#b8bec6"/>`;
+    if (P.bumper === 'w_zipties') {
+      g += `<g transform="rotate(5 ${X(front)} ${Y(0.5)})"><rect x="${X(front - 0.34)}" y="${Y(0.58)}" width="${0.38 * S}" height="${0.24 * S}" rx="5" fill="${shade(paint, -0.08)}"/>${[0.08, 0.18, 0.28].map(o => `<line x1="${X(front - o)}" y1="${Y(0.62)}" x2="${X(front - o)}" y2="${Y(0.32)}" stroke="#f5f5f5" stroke-width="2"/>`).join('')}</g>`;
+    }
+    if (P.body === 'u_widebody') {
+      [M.wb[0], M.wb[1]].forEach(x => { g += `<path d="M${X(x) - archR - 8},${sillY} A${archR + 8},${archR + 8} 0 0 1 ${X(x) + archR + 8},${sillY}" fill="none" stroke="#141414" stroke-width="9"/>`; });
+      g += `<rect x="${X(front - 0.5)}" y="${Y(0.26)}" width="${0.62 * S}" height="4" fill="#141414"/>`;
+      g += `<rect x="${X(M.wb[0]) + archR + 8}" y="${sillY - 2}" width="${(M.wb[1] - M.wb[0]) * S - 2 * archR - 16}" height="6" fill="#141414"/>`;
+    }
+    if (P.stickers === 'w_jdm') {
+      const sx = X((M.wb[0] + M.wb[1]) / 2 - 0.55), sy = Y(belt - 0.25);
+      g += `<g font-family="-apple-system,Arial" font-weight="900"><rect x="${sx}" y="${sy}" width="36" height="13" rx="2" fill="#fff"/><text x="${sx + 18}" y="${sy + 10}" font-size="9.5" text-anchor="middle" fill="#e01b1b">JDM</text>
+        <circle cx="${sx + 50}" cy="${sy + 6.5}" r="6.5" fill="#fff"/><circle cx="${sx + 50}" cy="${sy + 6.5}" r="3.6" fill="#e01b1b"/>
+        <path d="M${sx + 64},${sy + 6.5} l7,-6 l7,6 l-7,6 z" fill="#2ecc40"/><path d="M${sx + 71},${sy + 6.5} l7,-6 l7,6 l-7,6 z" fill="#f5d90a"/></g>`;
+    }
+    const engTag = { u_2jz: '2JZ', u_v8: 'V8', u_ev: 'EV' }[P.engine];
+    if (engTag) g += `<text x="${X(M.wb[1] - 0.55)}" y="${Y(belt - 0.2)}" font-family="-apple-system,Arial" font-weight="800" font-size="10" fill="#fff" opacity=".9">${engTag}</text>`;
+    if (P.turbo) g += `<text x="${X(M.wb[0] + 0.5)}" y="${sillY - 5}" font-family="-apple-system,Arial" font-weight="800" font-size="8.5" fill="#ff9f0a">${P.turbo === 'u_twin' ? 'TWIN TURBO' : 'TURBO'}</text>`;
+    const chipTag = { chip1: 'STAGE 1', chip2: 'STAGE 2', chip3: 'STAGE 3' }[P.chip];
+    if (chipTag) g += `<text x="${X((M.wb[0] + M.wb[1]) / 2)}" y="${sillY - 5}" font-family="-apple-system,Arial" font-weight="700" font-size="8" fill="#fff" opacity=".8" text-anchor="middle">${chipTag}</text>`;
+    if (P.reartext === 'w_tdi') g += `<text x="${X(gFirst[0] + 0.45)}" y="${Y(belt + 0.12)}" font-family="-apple-system,Arial" font-weight="900" font-size="8.5" fill="#fff" font-style="italic">TDI POWER</text>`;
+    if (P.scent) {
+      const n = P.scent === 'w_tree5' ? 5 : 1;
+      const cols = ['#2e8b3e', '#111', '#e0115f', '#f5d90a', '#0aa'];
+      const topY = Y(gLast[1] + (M.glass[M.glass.length - 2][1] - gLast[1]) * 0.75);
+      for (let i = 0; i < n; i++) {
+        const x = X(gLast[0] - 0.42 - i * 0.07);
+        g += `<line x1="${x}" y1="${topY}" x2="${x}" y2="${topY + 10}" stroke="#ddd" stroke-width=".8"/><path d="M${x},${topY + 9} l-4.5,11 l9,0 z" fill="${cols[i]}"/>`;
+      }
+    }
+    if (P.mirror === 'w_dice') {
+      const x = X(gLast[0] - 0.75), y = Y(roofY - 0.12);
+      g += `<line x1="${x}" y1="${y}" x2="${x - 3}" y2="${y + 11}" stroke="#ddd"/><line x1="${x}" y1="${y}" x2="${x + 4}" y2="${y + 13}" stroke="#ddd"/><rect x="${x - 8}" y="${y + 10}" width="8" height="8" rx="2" fill="#ff7ac8"/><rect x="${x + 1}" y="${y + 12}" width="8" height="8" rx="2" fill="#ff7ac8"/>`;
+    }
+    if (P.roof === 'w_tape') {
+      const x = X(roofX) - 22, y = Y(roofY);
+      g += `<rect x="${x}" y="${y - 3}" width="44" height="5" fill="#c4c8cd"/><rect x="${x + 6}" y="${y - 5}" width="9" height="8" fill="#dfe2e6" transform="rotate(12 ${x + 10} ${y})"/><rect x="${x + 27}" y="${y - 5}" width="9" height="8" fill="#dfe2e6" transform="rotate(-10 ${x + 31} ${y})"/>`;
+    }
+    if (P.badge === 'u_goldbadge') g += `<circle cx="${X(front - 0.12)}" cy="${Y(M.hl[1] - 0.18)}" r="6" fill="#ffd60a" stroke="#8a6512" stroke-width="1.5"/>`;
+    if (P.doors === 'u_lambodoors') {
+      const px = X(gLast[0] - 0.05), py = Y(belt);
+      const bx = X((M.pillars.length ? M.pillars[M.pillars.length - 1] : gFirst[0] + 0.3) + 0.04);
+      g += `<g transform="rotate(66 ${px} ${py})"><path d="M${px},${py} L${bx},${py} L${bx},${sillY - 4} L${px},${sillY - 8} Z" fill="${bodyFill}" stroke="${shade(paint, -0.3)}" stroke-width="1"/></g>`;
     }
   }
-  // kostki
-  if (P.mirror === 'w_dice') {
-    const x = B.wx - 36, y = B.roofY + 8;
-    g += `<line x1="${x}" y1="${B.roofY + 6}" x2="${x - 3}" y2="${y + 10}" stroke="#ddd"/><line x1="${x}" y1="${B.roofY + 6}" x2="${x + 4}" y2="${y + 12}" stroke="#ddd"/>
-      <rect x="${x - 8}" y="${y + 9}" width="8" height="8" rx="2" fill="#ff7ac8"/><rect x="${x + 1}" y="${y + 11}" width="8" height="8" rx="2" fill="#ff7ac8"/>`;
-  }
-  // szyberdach z taśmy
-  if (P.roof === 'w_tape') {
-    const x = (B.rx1 + B.rx2) / 2 - 22;
-    g += `<g opacity=".95"><rect x="${x}" y="${B.roofY - 3}" width="44" height="5" fill="#bfc3c8" stroke="#888"/><rect x="${x + 6}" y="${B.roofY - 5}" width="8" height="8" fill="#d6d9dd" transform="rotate(12 ${x + 10} ${B.roofY})"/><rect x="${x + 28}" y="${B.roofY - 5}" width="9" height="8" fill="#d6d9dd" transform="rotate(-10 ${x + 32} ${B.roofY})"/></g>`;
-  }
-  // złote logo
-  if (P.badge === 'u_goldbadge') g += `<circle cx="${B.x1 - 8}" cy="${B.beltF + 26}" r="6" fill="#ffd700" stroke="#8a6512" stroke-width="1.5"/><circle cx="${B.x1 - 8}" cy="${B.beltF + 26}" r="2.5" fill="#fff6c8"/>`;
-  // drzwi lambo
-  if (P.doors === 'u_lambodoors') {
-    const px = B.wx - 14, py = B.beltF - 2;
-    g += `<g transform="rotate(68 ${px} ${py})"><path d="M${px},${py} L${midX + 6},${py} L${midX + 6},${B.bottom - 6} L${px},${B.bottom - 10} Z" fill="${paintFill}" stroke="${shade(paint, -0.4)}" stroke-width="1.5" opacity=".95"/></g>`;
+
+  // wydech i efekty z tyłu
+  if (!mono) {
+    const ey = Y(M.sill + 0.02);
+    if (P.exhaust === 'w_pipe') {
+      fx += `<rect x="${X(rear) - 26}" y="${ey - 3}" width="36" height="9" rx="2" fill="#9aa0a6"/><ellipse cx="${X(rear) - 26}" cy="${ey + 1.5}" rx="2.5" ry="4.5" fill="#111"/>
+        <g class="smoke"><circle cx="${X(rear) - 40}" cy="${ey - 2}" r="8" fill="#8e8e93" opacity=".45"/><circle cx="${X(rear) - 55}" cy="${ey - 8}" r="11" fill="#8e8e93" opacity=".3"/><circle cx="${X(rear) - 72}" cy="${ey - 14}" r="13" fill="#8e8e93" opacity=".16"/></g>`;
+    } else if (P.exhaust === 'exh_remus' || P.exhaust === 'exh_dp') {
+      const b = P.exhaust === 'exh_dp' ? 2 : 0;
+      fx += `<rect x="${X(rear) - 9}" y="${ey - 2}" width="16" height="${6 + b}" rx="3" fill="#d1d1d6"/><rect x="${X(rear) - 9}" y="${ey + 6 + b}" width="16" height="${6 + b}" rx="3" fill="#d1d1d6"/>`;
+    } else {
+      fx += `<rect x="${X(rear) - 4}" y="${ey}" width="9" height="5" rx="2" fill="#636366"/>`;
+    }
+    if (P.nitro === 'u_nitro') fx += `<g class="flame"><path d="M${X(rear) - 9},${ey + 3} q-20,-8 -46,0 q26,8 46,0 z" fill="#3a9bff" opacity=".9"/><path d="M${X(rear) - 9},${ey + 3} q-12,-4 -28,0 q16,4 28,0 z" fill="#fff"/></g>`;
+    if (P.audio === 'w_sub') fx += `<g class="bass" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round"><path d="M${X(rear) - 10},${Y(deck[1] + 0.05)} q-8,10 0,20"/><path d="M${X(rear) - 18},${Y(deck[1] + 0.1)} q-12,14 0,28"/></g>`;
+    if (P.horn === 'w_horn') fx += `<g class="notes" font-size="15" fill="#ffd60a"><text x="${X(front) + 6}" y="${Y(M.hl[1] + 0.1)}">♪</text><text x="${X(front) + 18}" y="${Y(M.hl[1] + 0.3)}">♫</text></g>`;
   }
 
-  // --- wydech ---
-  let exhaust = '';
-  const ey = B.bottom - 6 + by;
-  if (P.exhaust === 'w_pipe') {
-    exhaust = `<rect x="${B.x0 - 26}" y="${ey - 2}" width="40" height="10" rx="2" fill="#9aa0a6" stroke="#444"/><ellipse cx="${B.x0 - 26}" cy="${ey + 3}" rx="3" ry="5" fill="#111"/>
-      <g class="smoke"><circle cx="${B.x0 - 40}" cy="${ey}" r="8" fill="#888" opacity=".5"/><circle cx="${B.x0 - 54}" cy="${ey - 6}" r="11" fill="#999" opacity=".35"/><circle cx="${B.x0 - 70}" cy="${ey - 12}" r="13" fill="#aaa" opacity=".2"/></g>`;
-  } else if (P.exhaust === 'exh_remus' || P.exhaust === 'exh_dp') {
-    const big = P.exhaust === 'exh_dp' ? 2 : 0;
-    exhaust = `<rect x="${B.x0 - 10}" y="${ey - 1}" width="18" height="${6 + big}" rx="3" fill="#ddd" stroke="#555"/><rect x="${B.x0 - 10}" y="${ey + 7 + big}" width="18" height="${6 + big}" rx="3" fill="#ddd" stroke="#555"/>`;
-  } else {
-    exhaust = `<rect x="${B.x0 - 4}" y="${ey}" width="10" height="5" rx="2" fill="#666"/>`;
-  }
-  if (P.nitro === 'u_nitro') {
-    exhaust += `<g class="flame"><path d="M${B.x0 - 10},${ey + 3} q-20,-8 -46,0 q26,8 46,0 z" fill="#3aa0ff" opacity=".9"/><path d="M${B.x0 - 10},${ey + 3} q-12,-4 -28,0 q16,4 28,0 z" fill="#fff"/></g>`;
-  }
-  if (P.audio === 'w_sub') {
-    exhaust += `<g class="bass" fill="none" stroke="#ffd400" stroke-width="2.5" stroke-linecap="round"><path d="M${B.x0 - 8},${B.beltR - 4} q-8,10 0,20"/><path d="M${B.x0 - 16},${B.beltR - 8} q-12,14 0,28"/></g>`;
-  }
-  if (P.horn === 'w_horn') {
-    exhaust += `<g class="notes" font-size="16" fill="#ffd400"><text x="${B.x1 + 6}" y="${B.beltF + by}">♪</text><text x="${B.x1 + 18}" y="${B.beltF - 12 + by}">♫</text></g>`;
-  }
-
-  // --- koła ---
-  const rimStyles = {
-    none:       { r: 15, fill: '#5a5f66', spokes: 0, color: '#3a3d42' },
-    rim_steel:  { r: 16, fill: '#c9ccd1', spokes: 0, color: '#9aa0a6', cap: true },
-    rim_alu17:  { r: 18, fill: '#d9dde2', spokes: 5, color: '#9aa0a6' },
-    rim_bbs:    { r: 19, fill: '#c9a227', spokes: 10, color: '#8a6512', mesh: true },
-    rim_forged: { r: 20, fill: '#1b1b1d', spokes: 6, color: '#444' },
-    w_goldcaps: { r: 16, fill: '#f2c200', spokes: 8, color: '#a17d00', cap: true },
-    u_rotiform: { r: 22, fill: '#e6e9ee', spokes: 12, color: '#7c838c' }
-  };
-  const rim = rimStyles[P.wheels] || rimStyles.none;
-  const caliper = P.brakes === 'brk_brembo' ? '#e01b1b' : P.brakes === 'u_ceramic' ? '#ffd400' : null;
-  const wheel = (cx) => {
-    const cy = wheelY;
-    let w = `<g class="wheel"><circle cx="${cx}" cy="${cy}" r="${tireR}" fill="#151515"/><circle cx="${cx}" cy="${cy}" r="${tireR - 2}" fill="none" stroke="#2a2a2a" stroke-width="2"/>`;
-    w += `<circle cx="${cx}" cy="${cy}" r="${rim.r}" fill="${rim.fill}" stroke="${rim.color}" stroke-width="1.5"/>`;
-    if (caliper) w += `<path d="M${cx + rim.r * 0.3},${cy - rim.r * 0.85} A${rim.r * 0.9},${rim.r * 0.9} 0 0 1 ${cx + rim.r * 0.85},${cy - rim.r * 0.2}" stroke="${caliper}" stroke-width="6" fill="none"/>`;
+  // koła
+  const rim = RIMS[P.wheels] || RIMS[M.rim] || RIMS.m_vw;
+  const caliper = mono ? null : P.brakes === 'brk_brembo' ? '#e0241b' : P.brakes === 'u_ceramic' ? '#ffd60a' : null;
+  const wheel = cx => {
+    const cy = YW(M.D / 2), R = tireR, r = R * rim.f;
+    let w = `<g><circle cx="${cx}" cy="${cy}" r="${R}" fill="#111214"/><circle cx="${cx}" cy="${cy}" r="${R - 2.5}" fill="none" stroke="#25272b" stroke-width="1.5"/>`;
+    if (mono) return w + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#d2d2d7"/></g>`;
+    w += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${rim.fill}"/>`;
+    if (caliper) w += `<path d="M${cx + r * 0.25},${cy - r * 0.82} A${r * 0.86},${r * 0.86} 0 0 1 ${cx + r * 0.82},${cy - r * 0.25}" stroke="${caliper}" stroke-width="6" fill="none"/>`;
     w += `<g class="spin" style="transform-origin:${cx}px ${cy}px">`;
     for (let i = 0; i < rim.spokes; i++) {
       const a = (i / rim.spokes) * Math.PI * 2;
-      w += `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a) * (rim.r - 2)}" y2="${cy + Math.sin(a) * (rim.r - 2)}" stroke="${rim.color}" stroke-width="${rim.mesh ? 1.2 : 3}"/>`;
+      const x2 = cx + Math.cos(a) * (r - 1.5), y2 = cy + Math.sin(a) * (r - 1.5);
+      if (rim.double) {
+        const a2 = a + 0.12;
+        w += `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${rim.stroke}" stroke-width="${rim.w}"/><line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a2) * (r - 1.5)}" y2="${cy + Math.sin(a2) * (r - 1.5)}" stroke="${rim.stroke}" stroke-width="${rim.w * 0.6}"/>`;
+      } else w += `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="${rim.stroke}" stroke-width="${rim.w}" stroke-linecap="round"/>`;
     }
     if (rim.mesh) for (let i = 0; i < rim.spokes; i++) {
       const a = ((i + 0.5) / rim.spokes) * Math.PI * 2;
-      w += `<line x1="${cx + Math.cos(a) * 5}" y1="${cy + Math.sin(a) * 5}" x2="${cx + Math.cos(a + 0.6) * (rim.r - 2)}" y2="${cy + Math.sin(a + 0.6) * (rim.r - 2)}" stroke="${rim.color}" stroke-width="1"/>`;
+      w += `<line x1="${cx + Math.cos(a) * 4}" y1="${cy + Math.sin(a) * 4}" x2="${cx + Math.cos(a + 0.55) * (r - 2)}" y2="${cy + Math.sin(a + 0.55) * (r - 2)}" stroke="${rim.stroke}" stroke-width="1"/>`;
     }
-    if (rim.cap) w += `<circle cx="${cx}" cy="${cy}" r="${rim.r * 0.55}" fill="none" stroke="${rim.color}" stroke-width="2" stroke-dasharray="3 3"/>`;
-    if (!rim.spokes && !rim.cap) [0, 1, 2, 3, 4].forEach(i => { const a = i / 5 * Math.PI * 2; w += `<circle cx="${cx + Math.cos(a) * 8}" cy="${cy + Math.sin(a) * 8}" r="2" fill="#222"/>`; });
-    w += `<circle cx="${cx}" cy="${cy}" r="4" fill="${rim.color}"/></g></g>`;
+    if (rim.cap) w += `<circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="none" stroke="${rim.stroke}" stroke-width="1.6"/>`;
+    w += `<circle cx="${cx}" cy="${cy}" r="${Math.max(3, r * 0.18)}" fill="${rim.stroke}"/></g>`;
+    w += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#000" stroke-opacity=".25"/></g>`;
     return w;
   };
 
-  const pivotX = B.x1, pivotY = B.bottom;
-  const svg = `<svg class="car-svg${opts.anim ? ' anim' : ''}" viewBox="-60 20 500 175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHtml(car.name)}">
-    <defs><filter id="${uid}blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>${extraDefs}</defs>
-    <rect x="-60" y="${groundY + 2}" width="500" height="20" fill="#26272c"/>
-    <line x1="-60" y1="${groundY + 12}" x2="440" y2="${groundY + 12}" stroke="#55575e" stroke-width="2" stroke-dasharray="18 14" class="road"/>
+  const svg = `<svg class="car-svg${opts.anim ? ' anim' : ''}" viewBox="0 ${opts.tight ? 30 : 10} ${CAR_W} ${opts.tight ? 150 : 175}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHtml(car.name)}">
+    <defs>${defs}</defs>
+    ${opts.road ? `<line x1="0" y1="${CAR_GY + 1}" x2="${CAR_W}" y2="${CAR_GY + 1}" stroke="#2c2c2e" stroke-width="1"/>` : ''}
     ${under}
-    <g class="body-wrap"><g transform="translate(0 ${by}) rotate(${tilt} ${pivotX} ${pivotY})">${g}</g></g>
-    ${exhaust}
-    ${wheel(B.wr)}${wheel(B.wf)}
+    <g class="body-wrap"><g transform="rotate(${tilt} ${X(front)} ${sillY})">${g}</g></g>
+    ${fx}
+    ${wheel(X(M.wb[0]))}${wheel(X(M.wb[1]))}
   </svg>`;
   return svg;
 }

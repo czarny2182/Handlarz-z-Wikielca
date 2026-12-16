@@ -1,5 +1,18 @@
-/* Handlowiec Simulator — interfejs */
+/* Handlowiec Simulator — interfejs (styl iOS, minimalistyczny) */
 'use strict';
+
+const C = { blue: '#0a84ff', green: '#30d158', orange: '#ff9f0a', red: '#ff453a', purple: '#bf5af2', teal: '#40c8e0', yellow: '#ffd60a', gray: '#8e8e93', indigo: '#5e5ce6', pink: '#ff375f', brown: '#ac8e68' };
+const TYPE_STYLE = {
+  std: { icon: 'person', color: C.blue },
+  wies: { icon: 'leaf', color: C.green },
+  premium: { icon: 'diamond', color: C.purple },
+  rush: { icon: 'bolt', color: C.orange }
+};
+const UPG_COLOR = { phone: C.green, suit: C.indigo, course: C.orange, intern: C.teal, team: C.blue, ads: C.pink, fuelcard: C.gray, crm: C.purple };
+const IND_COLOR = [C.blue, C.green, C.orange, C.teal, C.indigo, C.purple];
+const CAT_COLOR = { normal: C.blue, wies: C.green, ultra: C.purple };
+const f1 = x => x.toLocaleString('pl-PL', { maximumFractionDigits: 1 });
+const f2 = x => x.toLocaleString('pl-PL', { maximumFractionDigits: 2 });
 
 const UI = {
   tab: 'office',
@@ -13,18 +26,19 @@ const UI = {
       if (b) this.switchTab(b.dataset.tab);
     });
     document.addEventListener('click', e => this.onAction(e));
-    document.getElementById('modal').addEventListener('click', e => {
-      if (e.target.id === 'modal' && !this.modalLocked) this.closeModal();
-    });
+    document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') this.closeSheet(); });
 
     Game.on('change', () => this.render());
+    Game.on('inbox', () => { if (this.tab === 'office') this.render(); });
     Game.on('log', () => { this.logDirty = true; });
     Game.on('toast', t => this.toast(t.text, t.kind));
-    Game.on('call', r => this.onCall(r));
-    Game.on('rankup', r => { this.toast(`${r.icon} Awans! Jesteś teraz: ${r.name}`, 'good'); this.burst('⭐', 14); this.render(); });
-    Game.on('achievement', a => this.toast(`🏆 Osiągnięcie: ${a.name} (+1% prowizji)`, 'gold'));
+    Game.on('call', r => this.toast(r.ok ? 'Spotkanie umówione' : 'Odmowa', r.ok ? 'good' : ''));
+    Game.on('deal', d => { this.toast(`Umowa podpisana · +${fmtMoney(d.amount)}`, 'good'); this.flashMoney(); });
+    Game.on('dealLost', d => this.toast(`${d.trip.client} nie podpisał`, 'bad'));
+    Game.on('rankup', r => { this.toast(`Awans: ${r.name}`, 'gold'); this.render(); });
+    Game.on('achievement', a => this.toast(`Osiągnięcie: ${a.name}`, 'gold'));
     Game.on('event', d => this.showEvent(d.ev, d.result));
-    Game.on('rebirth', () => { this.render(); this.burst('🎉', 30); });
+    Game.on('rebirth', () => this.render());
     this.render();
   },
 
@@ -32,18 +46,17 @@ const UI = {
     this.tab = t;
     document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + t));
-    document.getElementById('main').scrollTop = 0;
     window.scrollTo(0, 0);
     this.render();
   },
 
-  /* ================= AKCJE (delegacja) ================= */
   onAction(e) {
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const a = el.dataset.act, id = el.dataset.id;
     switch (a) {
-      case 'call': this.pressCall(el); break;
+      case 'call': Game.call(+id); break;
+      case 'cancelTrip': Game.cancelTrip(+id); break;
       case 'sms': Game.sendSms(); break;
       case 'leads': Game.buyLeads(+id); break;
       case 'leadsmax': { const n = Game.maxLeadsAffordable(); if (n > 0) Game.buyLeads(n); else this.toast('Nie stać cię na ani jednego leada', 'bad'); break; }
@@ -56,8 +69,9 @@ const UI = {
       case 'shoptab': this.shopTab = id; this.render(); break;
       case 'partcat': this.partCat = id; this.render(); break;
       case 'rebirth': this.showRebirth(); break;
-      case 'dorebirth': this.closeModal(); Game.rebirth(); break;
-      case 'close': this.closeModal(); break;
+      case 'dorebirth': this.closeSheet(); Game.rebirth(); break;
+      case 'ok': { const fn = this.sheetOk; this.closeSheet(); fn && fn(); break; }
+      case 'close': this.closeSheet(); break;
       case 'export': this.showExport(); break;
       case 'import': this.showImport(); break;
       case 'doimport': this.doImport(); break;
@@ -65,412 +79,359 @@ const UI = {
       case 'reset': this.showReset(); break;
       case 'doreset': Save.wipe(); location.reload(); break;
       case 'toggle': Game.s.settings[id] = !Game.s.settings[id]; this.render(); break;
-      case 'save': Save.save(Game.s) ? this.toast('💾 Zapisano', 'good') : this.toast('Nie udało się zapisać', 'bad'); break;
+      case 'save': Save.save(Game.s) ? this.toast('Zapisano', 'good') : this.toast('Nie udało się zapisać', 'bad'); break;
     }
   },
 
-  pressCall(btn) {
-    btn.classList.remove('pressed'); void btn.offsetWidth; btn.classList.add('pressed');
-    Game.call();
-  },
-
-  onCall(r) {
-    const btn = document.querySelector('.call-btn');
-    if (r.ok) {
-      this.floatText(`+${fmtMoney(r.amount)}`, 'good', btn);
-      if (btn) { btn.classList.remove('deal'); void btn.offsetWidth; btn.classList.add('deal'); }
-      if (Math.random() < 0.35 || r.amount >= Game.s.stats.bestDeal) this.burst(pick(['💸', '🤝', '💰', '✍️']), 6, btn);
-    } else {
-      this.floatText(r.nofuel ? '⛽ pusty bak!' : pick(['Nie!', '*klik*', 'Rozłączył się', 'Odmowa', 'Pa!']), 'bad', btn);
-      if (btn) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); }
-    }
-    this.logDirty = true;
-    this.updateLive();
-  },
-
-  /* ================= RENDER ================= */
   render() {
     const fn = { office: this.renderOffice, garage: this.renderGarage, shop: this.renderShop, industry: this.renderIndustry, stats: this.renderStats }[this.tab];
-    const el = document.getElementById('tab-' + this.tab);
-    el.innerHTML = fn.call(this);
+    document.getElementById('tab-' + this.tab).innerHTML = fn.call(this);
     this.logDirty = true;
     this.updateLive();
+  },
+
+  /* ---------- wspólne kawałki ---------- */
+  row(o) {
+    return `<div class="row ${o.cls || ''}">${o.tile || ''}<div class="row-main"><div class="row-title">${o.title}</div>${o.sub ? `<div class="row-sub">${o.sub}</div>` : ''}</div>${o.right || ''}</div>`;
+  },
+  kv(k, v, cls) { return `<div class="row kv ${cls || ''}"><div class="row-main"><div class="row-title">${k}</div></div><div class="row-val">${v}</div></div>`; },
+  pill(label, act, id, cost, cls) {
+    return `<button class="pill ${cls || ''}" data-act="${act}"${id !== undefined ? ` data-id="${id}"` : ''}${cost !== undefined ? ` data-cost="${cost}"` : ''}>${label}</button>`;
+  },
+  section(title, body, foot, extra) {
+    return `${title ? `<div class="sec-h">${title}${extra ? `<span>${extra}</span>` : ''}</div>` : '<div class="sec-gap"></div>'}<div class="group">${body}</div>${foot ? `<div class="sec-f">${foot}</div>` : ''}`;
+  },
+  seg(items, cur, act) {
+    return `<div class="seg">${items.map(([id, label]) => `<button class="${id === cur ? 'active' : ''}" data-act="${act}" data-id="${id}">${label}</button>`).join('')}</div>`;
   },
 
   /* ---------- BIURO ---------- */
   renderOffice() {
-    const G = Game, s = G.s, ind = G.ind();
-    const rk = G.rankIndex();
-    const buffs = s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}">${escapeHtml(b.label)} <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('');
+    const G = Game, s = G.s, ind = G.ind(), rk = G.rankIndex();
+    const buffs = s.buffs.length ? `<div class="buffs">${s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}">${escapeHtml(b.label)} · <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('')}</div>` : '';
+    const st = G.carStats();
+
+    // trasa
+    let trips = '';
+    if (s.trips.length) {
+      trips = s.trips.map((t, i) => {
+        const ts = TYPE_STYLE[t.type];
+        if (i === 0 && t.state === 'driving') {
+          return `<div class="row trip">
+            <div class="trip-head">${tile(ts.icon, ts.color)}<div class="row-main"><div class="row-title">${escapeHtml(t.client)}</div><div class="row-sub">${DATA.leadTypes[t.type].name} · ${t.dist} km · podpis ${fmtPct(t.close)}${t.risk ? ` · mandat ${f1(t.risk)}%` : ''}</div></div><div class="row-val" data-live="tripLeft"></div></div>
+            <div class="track"><div class="track-fill" data-live-bar="trip"></div><div class="track-car" data-live-pos="trip">${icon('car')}</div></div>
+          </div>`;
+        }
+        if (i === 0 && t.state === 'nofuel') {
+          return this.row({ cls: 'warn', tile: tile('fuel', C.red), title: 'Pusty bak', sub: `Spotkanie z: ${escapeHtml(t.client)} czeka. Potrzeba ${f1(G.tripFuel(t.dist, st))} l.`, right: this.pill('Do pełna', 'refuel', undefined, undefined, 'blue') });
+        }
+        return this.row({ tile: tile(ts.icon, ts.color), title: escapeHtml(t.client), sub: `${DATA.leadTypes[t.type].name} · ${t.dist} km · ok. ${Math.ceil(G.driveTime(t.dist, st))} s jazdy`, right: `<button class="icon-btn" data-act="cancelTrip" data-id="${i}" aria-label="Odwołaj">${icon('x')}</button>` });
+      }).join('');
+    }
+
+    // skrzynka leadów
+    let inbox = '';
+    if (s.callActive) {
+      const l = s.callActive.lead;
+      inbox += `<div class="row calling">${tile('phone', C.green)}<div class="row-main"><div class="row-title">Dzwonisz: ${escapeHtml(l.client)}</div><div class="row-sub">Szansa na spotkanie ${fmtPct(G.callChance(l))}</div></div><div class="dots"><i></i><i></i><i></i></div><div class="ttl"><div class="ttl-fill green" data-live-bar="call"></div></div></div>`;
+    }
+    const blocked = !!s.callActive || G.calendarFull();
+    inbox += s.inbox.map(l => {
+      const ts = TYPE_STYLE[l.type];
+      const tempIcon = { cold: 'snow', warm: 'sun', hot: 'flame' }[l.temp];
+      return `<div class="row lead">
+        ${tile(ts.icon, ts.color)}
+        <div class="row-main">
+          <div class="row-title">${escapeHtml(l.client)}</div>
+          <div class="row-sub">${DATA.leadTypes[l.type].name} · <span class="temp ${l.temp}">${icon(tempIcon)}${DATA.leadTemps[l.temp].name}</span> · ${l.dist} km</div>
+          <div class="row-meta"><b>${fmtMoney(G.leadPayout(l))}</b> · rozmowa ${fmtPct(G.callChance(l))} · podpis ${fmtPct(G.closeChance(l.type))}</div>
+        </div>
+        <button class="call-btn" data-act="call" data-id="${l.id}" ${blocked ? 'disabled' : ''} aria-label="Zadzwoń">${icon('phone')}</button>
+        <div class="ttl"><div class="ttl-fill" data-ttl="${l.id}"></div></div>
+      </div>`;
+    }).join('');
+    if (!s.callActive && !s.inbox.length) {
+      inbox += `<div class="empty">${icon('inbox')}<div>${s.leads >= 1 ? 'Leady zaraz spłyną…' : 'Brak leadów. Wyślij SMS-y albo kup bazę.'}</div></div>`;
+    }
+    const inboxFoot = G.calendarFull() ? 'Kalendarz pełny — najpierw jedź na spotkania.' :
+      `Wiejskich przekonuje szacunek, premium prestiż auta, pilnych prędkość. Kalendarz: ${s.trips.length}/${CALENDAR_MAX}.`;
+
     return `
-    <div class="card office-head">
-      <div class="row between">
-        <div><div class="muted small">Branża</div><div class="big">${ind.icon} ${ind.name}</div></div>
-        <div class="right"><div class="muted small">Ranga</div><div class="big">${DATA.ranks[rk].icon} ${DATA.ranks[rk].name}</div></div>
-      </div>
-      <div class="progress" title="Postęp do następnej rangi"><div class="progress-fill" data-live-bar="rank"></div><span class="progress-text" data-live="rankProgress"></span></div>
-    </div>
-
-    <div class="call-zone">
-      <button class="call-btn" data-act="call" aria-label="Dzwoń">
-        <span class="call-ico">📞</span>
-        <span class="call-label">DZWOŃ</span>
-        <span class="call-sub"><span data-live="chance"></span> szans · <span data-live="commission"></span></span>
-      </button>
-      <div class="call-info">
-        <span>⛽ <span data-live="fuelPerDeal"></span>/dojazd</span>
-        <span>🚓 mandat: <span data-live="risk"></span></span>
+    <h1 class="large">Biuro</h1>
+    <div class="hero">
+      <div class="hero-label">Saldo</div>
+      <div class="hero-value" data-live="money"></div>
+      <div class="hero-sub">${ind.name} · ${DATA.ranks[rk].name}${s.rebirths ? ` · ×${f2(G.rebirthMult())}` : ''}</div>
+      <div class="meters">
+        <div class="meter"><div class="m-label">Leady</div><div class="m-val" data-live="leads"></div><div class="m-sub">w bazie</div></div>
+        <div class="meter"><div class="m-label">Paliwo</div><div class="m-val" data-live="fuelL"></div><div class="bar"><div class="bar-fill" data-live-bar="fuel"></div></div></div>
+        <div class="meter"><div class="m-label">Reputacja</div><div class="m-val" data-live="rep"></div><div class="bar"><div class="bar-fill purple" data-live-bar="rank"></div></div></div>
       </div>
     </div>
-
-    ${buffs ? `<div class="buffs">${buffs}</div>` : ''}
-
-    <div class="grid-actions">
-      <button class="btn sms" data-act="sms"><span class="cd" data-live-bar="sms"></span><b>📨 Wyślij SMS-y</b><small data-live="smsInfo"></small></button>
-      <button class="btn" data-act="leads" data-id="10" data-cost="${10 * G.leadCost()}"><b>📇 Kup 10 leadów</b><small>${fmtMoney(10 * G.leadCost())}</small></button>
-      <button class="btn" data-act="leads" data-id="100" data-cost="${100 * G.leadCost()}"><b>📇 Kup 100 leadów</b><small>${fmtMoney(100 * G.leadCost())}</small></button>
-      <button class="btn" data-act="leadsmax" data-cost="${G.leadCost()}"><b>📇 Kup za wszystko</b><small data-live="leadsMax"></small></button>
-      <button class="btn fuel" data-act="refuel"><b>⛽ Do pełna</b><small data-live="refuelCost"></small></button>
-      <button class="btn fuel" data-act="refuel" data-id="10"><b>⛽ Zatankuj 10 l</b><small data-live="fuel10"></small></button>
-    </div>
-
-    <div class="card">
-      <h3>🏭 Automatyka</h3>
-      <div class="kv"><span>Telefony zespołu</span><b><span data-live="autoRate"></span>/s</b></div>
-      <div class="kv"><span>Leady z reklamy</span><b><span data-live="adsRate"></span>/s</b></div>
-      <div class="kv"><span>Zarobek zespołu (szac.)</span><b><span data-live="incomeRate"></span>/s</b></div>
-      <div class="kv"><span>Następny event za</span><b data-live="eventTimer"></b></div>
-      ${s.upgrades.intern + s.upgrades.team === 0 ? '<p class="muted small">Zatrudnij stażystów w Sklepie → Ulepszenia, żeby telefony dzwoniły same.</p>' : ''}
-    </div>
-
-    <div class="card">
-      <h3>📋 Dziennik rozmów</h3>
-      <ul class="log" id="log"></ul>
-    </div>`;
+    ${buffs}
+    ${trips ? this.section('W trasie', trips, `${escapeHtml(G.car().name)} · ${Math.round(st.speed)} km/h`) : ''}
+    ${this.section('Leady', inbox, inboxFoot, `${s.inbox.length}/${G.inboxMax()}`)}
+    ${this.section('Pozyskiwanie', `
+      ${this.row({ tile: tile('message', C.green), title: 'Wyślij SMS-y', sub: `<span data-live="smsInfo"></span>`, right: `<button class="pill" data-act="sms">Wyślij</button>` })}
+      ${this.row({ tile: tile('inbox', C.blue), title: 'Kup 10 leadów', sub: `${fmtMoney(G.leadCost())} za sztukę`, right: this.pill(fmtMoney(10 * G.leadCost()), 'leads', 10, 10 * G.leadCost()) })}
+      ${this.row({ tile: tile('inbox', C.blue), title: 'Kup 100 leadów', right: this.pill(fmtMoney(100 * G.leadCost()), 'leads', 100, 100 * G.leadCost()) })}
+      ${this.row({ tile: tile('inbox', C.indigo), title: 'Kup za wszystko', sub: '<span data-live="leadsMax"></span>', right: this.pill('Kup', 'leadsmax', undefined, G.leadCost()) })}
+    `)}
+    ${this.section('Stacja', `
+      ${this.row({ tile: tile('fuel', C.orange), title: 'Do pełna', sub: `<span data-live="fuelPrice"></span>`, right: `<button class="pill" data-act="refuel"><span data-live="refuelCost"></span></button>` })}
+      ${this.row({ tile: tile('drop', C.orange), title: 'Zatankuj 10 l', right: `<button class="pill" data-act="refuel" data-id="10"><span data-live="fuel10"></span></button>` })}
+    `, `Spalanie ${f1(st.fuel)} l/100 km. Ryzyko mandatu na trasie: ${f1(st.risk)}%.`)}
+    ${this.section('Zespół', `
+      ${this.kv('Rozmowy zespołu', `<span data-live="autoRate"></span>/s`)}
+      ${this.kv('Leady z reklamy', `<span data-live="adsRate"></span>/s`)}
+      ${this.kv('Przychód zespołu', `<span data-live="incomeRate"></span>/s`)}
+    `, s.upgrades.intern + s.upgrades.team === 0 ? 'Zatrudnij ludzi w Sklepie. Zespół daje pieniądze, ale reputację budujesz sam.' : 'Zespół zarabia pieniądze, reputację budujesz osobiście.')}
+    ${this.section('Aktywność', '<div id="log" class="log"></div>')}`;
   },
 
   /* ---------- GARAŻ ---------- */
   renderGarage() {
-    const G = Game, s = G.s, car = G.car(), st = G.carStats();
-    const parts = G.currentParts();
+    const G = Game, s = G.s, car = G.car(), st = G.carStats(), parts = G.currentParts();
     const owned = DATA.cars.filter(c => s.cars[c.id]);
     const installed = Object.entries(parts).map(([slot, pid]) => {
       const p = partById(pid);
-      return `<div class="chip cat-${p.cat}">${escapeHtml(p.name)} <button class="x" data-act="rmpart" data-id="${slot}" title="Zdejmij (zwrot 30%)">✕</button></div>`;
-    }).join('') || '<span class="muted">Seryjne jak z fabryki. Wstyd.</span>';
-
+      return this.row({ tile: tile(DATA.partCats.find(c => c.id === p.cat).icon, CAT_COLOR[p.cat]), title: escapeHtml(p.name), sub: DATA.slots[slot], right: `<button class="pill gray" data-act="rmpart" data-id="${slot}">Zdejmij</button>` });
+    }).join('');
     const cat = DATA.partCats.find(c => c.id === this.partCat);
     const list = DATA.parts.filter(p => p.cat === this.partCat).map(p => {
       const on = parts[p.slot] === p.id;
-      const replaces = !on && parts[p.slot] ? partById(parts[p.slot]) : null;
-      return `<div class="item ${on ? 'owned' : ''}">
-        <div class="item-main">
-          <div class="item-title">${escapeHtml(p.name)} <span class="tag">${DATA.slots[p.slot]}</span></div>
-          <div class="item-desc">${escapeHtml(p.desc)}</div>
-          <div class="fx">${this.fxText(p.fx)}</div>
-          ${replaces ? `<div class="muted small">Zastąpi: ${escapeHtml(replaces.name)}</div>` : ''}
-        </div>
-        ${on ? '<div class="badge ok">Założone</div>' : `<button class="btn buy" data-act="part" data-id="${p.id}" data-cost="${p.price}">${fmtMoney(p.price)}</button>`}
-      </div>`;
+      const repl = !on && parts[p.slot] ? partById(parts[p.slot]) : null;
+      return this.row({
+        cls: 'part', title: escapeHtml(p.name),
+        sub: `${escapeHtml(p.desc)}<div class="fx">${this.fxText(p.fx)}</div>${repl ? `<div class="row-meta">Zastąpi: ${escapeHtml(repl.name)}</div>` : ''}`,
+        right: on ? `<span class="badge">${icon('check')}</span>` : this.pill(fmtMoney(p.price), 'part', p.id, p.price)
+      });
     }).join('');
+    const spec = (v, u, l) => `<div class="spec"><div class="spec-v">${v}<small>${u}</small></div><div class="spec-l">${l}</div></div>`;
 
     return `
-    <div class="card car-card">
-      <div class="car-view">${carSVG(s.car, parts, { anim: true })}</div>
-      <div class="car-name">${escapeHtml(car.name)}</div>
-      <div class="stats-grid">
-        ${this.stat('⛽ Spalanie', st.fuel.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' l/100', car.fuel)}
-        ${this.stat('🏁 Prędkość', Math.round(st.speed) + ' km/h')}
-        ${this.stat('💎 Prestiż', fmtNum(st.carPrestige) + (s.upgrades.suit ? ` <small>+${s.upgrades.suit * 4} garnitur</small>` : ''))}
-        ${this.stat('🌲 Szacunek', fmtNum(st.respect))}
-        ${this.stat('🚓 Ryzyko mandatu', st.risk.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + '%')}
-        ${this.stat('🛢️ Bak', st.tank + ' l')}
-      </div>
-      <div class="muted small">Prestiż vs branża: ×${G.prestigeFactor(st).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} do szansy · Prędkość: ×${G.speedMult(st).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} do prowizji · Szacunek: +${fmtPct(G.respectBonus(st))} szansy i +${Math.round(st.respect)}% reputacji</div>
+    <h1 class="large">Garaż</h1>
+    <div class="showroom">${carSVG(s.car, parts, { anim: true })}</div>
+    <div class="car-title">${escapeHtml(car.name)}</div>
+    <div class="car-desc">${escapeHtml(car.desc)}</div>
+    <div class="specs">
+      ${spec(f1(st.fuel), ' l', 'na 100 km')}
+      ${spec(Math.round(st.speed), ' km/h', 'prędkość')}
+      ${spec(fmtNum(st.prestige), '', 'prestiż')}
+      ${spec(fmtNum(st.respect), '', 'szacunek')}
     </div>
-
-    <div class="card">
-      <h3>🅿️ Twoje auta</h3>
-      <div class="chips">${owned.map(c => `<button class="chip-btn ${c.id === s.car ? 'active' : ''}" data-act="selcar" data-id="${c.id}">${escapeHtml(c.name)}</button>`).join('')}</div>
-      <h3>🔩 Założone części</h3>
-      <div class="chips">${installed}</div>
-    </div>
-
-    <div class="card">
-      <h3>🛠️ Warsztat u Pana Mirka</h3>
-      <div class="seg">${DATA.partCats.map(c => `<button class="${c.id === this.partCat ? 'active' : ''}" data-act="partcat" data-id="${c.id}">${c.icon} ${c.name}</button>`).join('')}</div>
-      <p class="muted small">${cat.desc} Części montujesz do aktualnego auta. Wymiana = stara część idzie na OLX za 30% ceny.</p>
-      <div class="list">${list}</div>
-    </div>`;
+    <div class="sec-f center">Klienci w branży ${G.ind().name} oczekują prestiżu ${G.ind().expPrestige}. Podpis: standard ${fmtPct(G.closeChance('std'))}, premium ${fmtPct(G.closeChance('premium'))}, wiejski ${fmtPct(G.closeChance('wies'))}. Mandat ${f1(st.risk)}% · bak ${st.tank} l.</div>
+    ${owned.length > 1 ? `<div class="sec-h">Twoje auta</div><div class="carousel">${owned.map(c => `<button class="car-chip ${c.id === s.car ? 'active' : ''}" data-act="selcar" data-id="${c.id}">${carSVG(c.id, s.cars[c.id].parts, { tight: true })}<span>${escapeHtml(c.name)}</span></button>`).join('')}</div>` : ''}
+    ${installed ? this.section('Zamontowane', installed, 'Zdjęta część idzie na OLX za 30% ceny.') : ''}
+    <div class="sec-h">Warsztat</div>
+    ${this.seg(DATA.partCats.map(c => [c.id, c.name]), this.partCat, 'partcat')}
+    <div class="sec-f top">${cat.desc}</div>
+    <div class="group">${list}</div>`;
   },
-
-  stat(label, val) { return `<div class="stat"><div class="muted small">${label}</div><div class="stat-val">${val}</div></div>`; },
 
   fxText(fx) {
     const out = [];
-    if (fx.fuel) out.push(`<span class="${fx.fuel < 0 ? 'pos' : 'neg'}">⛽ ${fx.fuel > 0 ? '+' : ''}${fx.fuel}%</span>`);
-    if (fx.speed) out.push(`<span class="${fx.speed > 0 ? 'pos' : 'neg'}">🏁 ${fx.speed > 0 ? '+' : ''}${fx.speed}</span>`);
-    if (fx.prestige) out.push(`<span class="${fx.prestige > 0 ? 'pos' : 'neg'}">💎 ${fx.prestige > 0 ? '+' : ''}${fx.prestige}</span>`);
-    if (fx.respect) out.push(`<span class="pos">🌲 +${fx.respect}</span>`);
-    if (fx.risk) out.push(`<span class="neg">🚓 +${String(fx.risk).replace('.', ',')}%</span>`);
-    return out.join(' ');
+    const sg = v => (v > 0 ? '+' : '−') + String(Math.abs(v)).replace('.', ',');
+    if (fx.fuel) out.push(`<span class="${fx.fuel < 0 ? 'pos' : 'neg'}">spalanie ${sg(fx.fuel)}%</span>`);
+    if (fx.speed) out.push(`<span class="${fx.speed > 0 ? 'pos' : 'neg'}">${sg(fx.speed)} km/h</span>`);
+    if (fx.prestige) out.push(`<span class="${fx.prestige > 0 ? 'pos' : 'neg'}">prestiż ${sg(fx.prestige)}</span>`);
+    if (fx.respect) out.push(`<span class="pos">szacunek ${sg(fx.respect)}</span>`);
+    if (fx.risk) out.push(`<span class="neg">mandat ${sg(fx.risk)}%</span>`);
+    return out.join('');
   },
 
   /* ---------- SKLEP ---------- */
   renderShop() {
     const G = Game, s = G.s;
-    const seg = `<div class="seg big-seg">
-      <button class="${this.shopTab === 'upgrades' ? 'active' : ''}" data-act="shoptab" data-id="upgrades">⚙️ Ulepszenia</button>
-      <button class="${this.shopTab === 'cars' ? 'active' : ''}" data-act="shoptab" data-id="cars">🚗 Komis</button></div>`;
-
+    const head = `<h1 class="large">Sklep</h1>${this.seg([['upgrades', 'Ulepszenia'], ['cars', 'Salon']], this.shopTab, 'shoptab')}`;
     if (this.shopTab === 'upgrades') {
-      const list = DATA.upgrades.map(u => {
-        const lvl = s.upgrades[u.id];
-        const maxed = lvl >= u.max;
-        const cost = G.upgradeCost(u.id);
-        const tier = u.tiers ? `<div class="muted small">Teraz: <b>${escapeHtml(u.tiers[Math.min(lvl, u.tiers.length - 1)])}</b>${!maxed && u.tiers[lvl + 1] ? ` → ${escapeHtml(u.tiers[lvl + 1])}` : ''}</div>` : '';
-        const lvlTxt = u.oneTime ? (lvl ? 'Kupione' : '') : `Poz. ${lvl}${isFinite(u.max) ? '/' + u.max : ''}`;
-        const toggle = u.id === 'fuelcard' && lvl ? `<button class="btn tiny" data-act="toggle" data-id="autoFuel">${s.settings.autoFuel ? '✅ Włączona' : '⛔ Wyłączona'}</button>`
-          : u.id === 'crm' && lvl ? `<button class="btn tiny" data-act="toggle" data-id="autoLeads">${s.settings.autoLeads ? '✅ Włączony' : '⛔ Wyłączony'}</button>` : '';
-        return `<div class="item ${maxed ? 'owned' : ''}">
-          <div class="item-main">
-            <div class="item-title">${u.icon} ${escapeHtml(u.name)} <span class="tag">${lvlTxt}</span></div>
-            <div class="item-desc">${escapeHtml(u.effect)}</div>${tier}${toggle}
-          </div>
-          ${maxed ? `<div class="badge ok">${u.oneTime ? '✔' : 'MAX'}</div>` : `<button class="btn buy" data-act="upgrade" data-id="${u.id}" data-cost="${cost}">${fmtMoney(cost)}</button>`}
-        </div>`;
+      const rows = DATA.upgrades.map(u => {
+        const lvl = s.upgrades[u.id], maxed = lvl >= u.max, cost = G.upgradeCost(u.id);
+        const tier = u.tiers ? `<div class="row-meta">${escapeHtml(u.tiers[Math.min(lvl, u.tiers.length - 1)])}${!maxed && u.tiers[lvl + 1] ? ` → ${escapeHtml(u.tiers[lvl + 1])}` : ''}</div>` : '';
+        const lv = u.oneTime ? '' : ` <span class="lvl">${lvl}${isFinite(u.max) ? '/' + u.max : ''}</span>`;
+        let right;
+        if (u.oneTime && lvl) {
+          const key = u.id === 'fuelcard' ? 'autoFuel' : 'autoLeads';
+          right = `<button class="switch ${s.settings[key] ? 'on' : ''}" data-act="toggle" data-id="${key}" aria-label="Włącz/wyłącz"><i></i></button>`;
+        } else right = maxed ? `<span class="badge">${icon('check')}</span>` : this.pill(fmtMoney(cost), 'upgrade', u.id, cost);
+        return this.row({ tile: tile(u.icon, UPG_COLOR[u.id]), title: escapeHtml(u.name) + lv, sub: escapeHtml(u.effect) + tier, right });
       }).join('');
-      return seg + `<div class="card"><div class="list">${list}</div></div>`;
+      return head + `<div class="group">${rows}</div><div class="sec-f">Ulepszenia zostają przy przebranżowieniu.</div>`;
     }
-
     const ind = G.ind();
-    const list = DATA.cars.map(c => {
+    const cards = DATA.cars.map(c => {
       const own = !!s.cars[c.id];
-      const pf = Math.min(1.6, Math.max(0.5, 0.5 + 0.5 * (c.prestige + s.upgrades.suit * 4) / ind.expPrestige));
-      return `<div class="item car-item ${own ? 'owned' : ''}">
-        <div class="car-thumb">${carSVG(c.id, own ? s.cars[c.id].parts : {})}</div>
-        <div class="item-main">
-          <div class="item-title">${escapeHtml(c.name)}</div>
-          <div class="item-desc">${escapeHtml(c.desc)}</div>
-          <div class="fx"><span>⛽ ${String(c.fuel).replace('.', ',')} l</span> <span>🏁 ${c.speed} km/h</span> <span>💎 ${c.prestige}</span> <span>🛢️ ${c.tank} l</span></div>
-          <div class="muted small">W branży ${ind.name}: szansa ×${pf.toLocaleString('pl-PL', { maximumFractionDigits: 2 })}</div>
+      const r = (c.prestige + s.upgrades.suit * 4) / ind.expPrestige;
+      const close = Math.min(0.97, 0.5 + 0.35 * r);
+      return `<div class="car-card ${own ? 'owned' : ''}">
+        <div class="car-img">${carSVG(c.id, own ? s.cars[c.id].parts : {}, { tight: true })}</div>
+        <div class="car-card-body">
+          <div class="car-card-title">${escapeHtml(c.name)}</div>
+          <div class="car-card-desc">${escapeHtml(c.desc)}</div>
+          <div class="mini-specs"><span><b>${f1(c.fuel)}</b> l/100</span><span><b>${c.speed}</b> km/h</span><span><b>${c.prestige}</b> prestiż</span><span><b>${c.tank}</b> l</span></div>
+          <div class="row-meta">Podpis u klienta standard (${ind.name}): ${fmtPct(close)}</div>
+          <div class="car-card-foot">
+            <div class="price">${c.price ? fmtMoney(c.price) : 'Służbowe'}</div>
+            ${own ? (c.id === s.car ? '<span class="badge-text">Jeździsz</span>' : this.pill('Wsiądź', 'selcar', c.id, undefined, 'gray')) : this.pill('Kup', 'buycar', c.id, c.price, 'blue')}
+          </div>
         </div>
-        ${own ? (c.id === s.car ? '<div class="badge ok">Jeździsz</div>' : `<button class="btn" data-act="selcar" data-id="${c.id}">Wsiądź</button>`)
-              : `<button class="btn buy" data-act="buycar" data-id="${c.id}" data-cost="${c.price}">${fmtMoney(c.price)}</button>`}
       </div>`;
     }).join('');
-    return seg + `<div class="card"><p class="muted small">Prestiż auta zwiększa szansę na umowę (im droższa branża, tym więcej trzeba). Prędkość podbija prowizję, spalanie zjada kasę na paliwo. Tuning zostaje przy aucie.</p><div class="list">${list}</div></div>`;
+    return head + `<div class="sec-f top">Szybsze auto to krótszy dojazd i więcej spotkań. Prestiż przekonuje klientów na miejscu. Tuning zostaje przy aucie.</div><div class="cards">${cards}</div>`;
   },
 
   /* ---------- BRANŻE ---------- */
   renderIndustry() {
-    const G = Game, s = G.s, ind = G.ind();
-    const last = s.industry >= DATA.industries.length - 1;
-    const list = DATA.industries.map((d, i) => {
-      const state = i < s.industry ? 'done' : i === s.industry ? 'current' : 'locked';
-      return `<div class="ind ${state}">
-        <div class="ind-ico">${d.icon}</div>
-        <div class="item-main">
-          <div class="item-title">${d.name} ${state === 'current' ? '<span class="tag">TU JESTEŚ</span>' : state === 'done' ? '<span class="tag">✔</span>' : ''}</div>
-          <div class="fx"><span>💵 prowizja ${fmtMoney(d.commission)}</span> <span>🎯 szansa ${fmtPct(d.chance)}</span> <span>📇 lead ${fmtMoney(d.leadCost)}</span> <span>🛣️ ${d.distance} km</span> <span>💎 oczek. prestiż ${d.expPrestige}</span></div>
-          ${isFinite(d.reqMoney) ? `<div class="muted small">Próg wyjścia: ${fmtMoney(d.reqMoney)} i ${fmtNum(d.reqRep)} reputacji</div>` : '<div class="muted small">Ostatnia branża. Tu się zostaje do emerytury.</div>'}
-        </div></div>`;
-    }).join('');
-
-    let req = '';
+    const G = Game, s = G.s, ind = G.ind(), last = s.industry >= DATA.industries.length - 1;
+    let req;
     if (!last) {
+      const next = DATA.industries[s.industry + 1];
       const mp = Math.min(1, s.money / ind.reqMoney), rp = Math.min(1, s.rep / ind.reqRep);
-      req = `<div class="card">
-        <h3>🔄 Przebranżowienie → ${DATA.industries[s.industry + 1].icon} ${DATA.industries[s.industry + 1].name}</h3>
-        <div class="muted small">Kasa: <span data-live="money"></span> / ${fmtMoney(ind.reqMoney)}</div>
-        <div class="progress"><div class="progress-fill" style="width:${mp * 100}%"></div></div>
-        <div class="muted small">Reputacja: <span data-live="rep"></span> / ${fmtNum(ind.reqRep)} (ranga Prezes)</div>
-        <div class="progress"><div class="progress-fill" style="width:${rp * 100}%"></div></div>
-        <button class="btn primary wide" data-act="rebirth" ${G.canRebirth() ? '' : 'disabled'}>${G.canRebirth() ? '🚀 Rozważ przebranżowienie' : '🔒 Jeszcze nie teraz'}</button>
-        <p class="muted small">Przed decyzją zobaczysz dokładnie, co zyskasz i co stracisz.</p>
-      </div>`;
-    } else {
-      req = `<div class="card"><h3>👑 Szczyt kariery</h3><p>Sprzedajesz odrzutowce. Z Wikielca. Teraz już tylko złoty Polonez i wszystkie osiągnięcia.</p></div>`;
-    }
+      req = this.section(`Następna: ${next.name}`, `
+        <div class="row stack"><div class="row-title">Pieniądze</div><div class="row-sub">${fmtMoney(s.money)} z ${fmtMoney(ind.reqMoney)}</div><div class="bar big"><div class="bar-fill" style="width:${mp * 100}%"></div></div></div>
+        <div class="row stack"><div class="row-title">Reputacja (Prezes)</div><div class="row-sub">${fmtNum(s.rep)} z ${fmtNum(ind.reqRep)}</div><div class="bar big"><div class="bar-fill purple" style="width:${rp * 100}%"></div></div></div>
+        <div class="row"><button class="btn-wide" data-act="rebirth" ${G.canRebirth() ? '' : 'disabled'}>${G.canRebirth() ? 'Rozważ przebranżowienie' : 'Jeszcze nie teraz'}</button></div>
+      `, 'Przed decyzją zobaczysz dokładnie, co zyskasz i co stracisz.');
+    } else req = this.section('Szczyt kariery', this.row({ tile: tile('plane', C.purple), title: 'Sprzedajesz odrzutowce. Z Wikielca.', sub: 'Zostały: Złoty Polonez i wszystkie osiągnięcia.' }));
 
-    return `
-    <div class="card">
-      <h3>Twoja kariera</h3>
-      <div class="kv"><span>Przebranżowienia</span><b>${s.rebirths}</b></div>
-      <div class="kv"><span>Stały mnożnik prowizji</span><b>×${fmtNum(G.rebirthMult(), 2)}</b></div>
-      <div class="kv"><span>Bonus z osiągnięć</span><b>×${G.achMult().toLocaleString('pl-PL', { maximumFractionDigits: 2 })}</b></div>
-    </div>
-    ${req}
-    <div class="card"><h3>📈 Ścieżka kariery</h3>
-      <div class="list">${list}</div>
-      <h3>🎖️ Rangi w branży</h3>
-      <div class="list">${DATA.ranks.map((r, i) => `<div class="kv ${G.rankIndex() === i ? 'hl' : ''}"><span>${r.icon} ${r.name}</span><b>${fmtNum(r.at * ind.reqRep)} rep · prowizja ×${String(r.mult).replace('.', ',')}</b></div>`).join('')}</div>
-    </div>`;
+    const path = DATA.industries.map((d, i) => {
+      const state = i < s.industry ? 'done' : i === s.industry ? 'cur' : 'lock';
+      return this.row({ cls: state, tile: tile(d.icon, i <= s.industry ? IND_COLOR[i] : '#3a3a3c'), title: d.name,
+        sub: `Prowizja ${fmtMoney(d.commission)} · lead ${fmtMoney(d.leadCost)} · ${d.distance} km · prestiż ${d.expPrestige}`,
+        right: state === 'done' ? `<span class="badge">${icon('check')}</span>` : state === 'cur' ? '<span class="badge-text">Teraz</span>' : `<span class="muted">${icon('lock')}</span>` });
+    }).join('');
+    const ranks = DATA.ranks.map((r, i) => this.kv(r.name, `${fmtNum(r.at * ind.reqRep)} rep · ×${f2(r.mult)}`, G.rankIndex() === i ? 'hl' : '')).join('');
+    return `<h1 class="large">Branże</h1>
+      ${this.section('', `${this.kv('Przebranżowienia', s.rebirths)}${this.kv('Stały mnożnik prowizji', '×' + f2(G.rebirthMult()))}${this.kv('Bonus z osiągnięć', '×' + f2(G.achMult()))}`)}
+      ${req}
+      ${this.section('Ścieżka kariery', path)}
+      ${this.section(`Rangi · ${ind.name}`, ranks, 'Ranga mnoży prowizję. Prezes otwiera drogę do następnej branży.')}`;
   },
 
   showRebirth() {
     const p = Game.rebirthPreview();
-    const f2 = x => x.toLocaleString('pl-PL', { maximumFractionDigits: 2 });
-    this.openModal(`
-      <h2>🔄 Przebranżowienie</h2>
-      <p class="center big">${p.ind.icon} ${p.ind.name} → ${p.next.icon} <b>${p.next.name}</b></p>
+    this.openSheet(`
+      <div class="sheet-title">Przebranżowienie</div>
+      <div class="sheet-sub">${p.ind.name} → <b>${p.next.name}</b></div>
       <div class="rr">
-        <div class="rr-col reward">
-          <h3>✅ NAGRODA</h3>
-          <ul>
-            <li>Stały mnożnik prowizji: <b>×${f2(p.multNow)} → ×${f2(p.multAfter)}</b></li>
-            <li>Prowizja za umowę: <b>${fmtMoney(p.commNow)} → ${fmtMoney(p.commAfter)}</b></li>
-            <li>Zostają: wszystkie auta, cały tuning, ulepszenia i zespół</li>
-            <li>Zostaje 50% kasy: <b>${fmtMoney(p.moneyAfter)}</b></li>
-            <li>Reputacja/umowę: ${p.ind.rep} → <b>${p.next.rep}</b></li>
-          </ul>
+        <div class="rr-col good"><div class="rr-h">${icon('arrows')} Zyskujesz</div>
+          ${this.kv('Mnożnik prowizji', `×${f2(p.multNow)} → <b>×${f2(p.multAfter)}</b>`)}
+          ${this.kv('Bazowa umowa', `${fmtMoney(p.dealNow)} → <b>${fmtMoney(p.dealAfter)}</b>`)}
+          ${this.kv('Zostają', 'auta, tuning, ulepszenia')}
+          ${this.kv('Zostaje pieniędzy', fmtMoney(p.moneyAfter))}
         </div>
-        <div class="rr-col risk">
-          <h3>⚠️ RYZYKO</h3>
-          <ul>
-            <li>Tracisz <b>${fmtMoney(p.moneyLost)}</b> (połowa kasy)</li>
-            <li>Tracisz <b>${fmtNum(p.leadsLost)}</b> leadów (dostaniesz 10)</li>
-            <li>Tracisz <b>${fmtNum(p.repLost)}</b> reputacji i rangę <b>${p.rankLost}</b> → Stażysta</li>
-            <li>Szansa na umowę: <b>${fmtPct(p.chanceNow)} → ${fmtPct(p.chanceAfter)}</b></li>
-            <li>Lead kosztuje: <b>${fmtMoney(p.leadCostNow)} → ${fmtMoney(p.leadCostAfter)}</b></li>
-            <li>Paliwo na dojazd: <b>${f2(p.fuelAfter)} l</b> (${p.next.distance} km)</li>
-            ${p.prestigeOk ? '' : `<li class="warn">Twoje auto ma prestiż ${fmtNum(p.prestige)}, a klienci oczekują ${p.next.expPrestige}. Szansa ×${f2(p.nextPF)}. Kup lepszą furę!</li>`}
-          </ul>
+        <div class="rr-col bad"><div class="rr-h">${icon('alert')} Ryzykujesz</div>
+          ${this.kv('Tracisz pieniędzy', fmtMoney(p.moneyLost))}
+          ${this.kv('Tracisz leady', fmtNum(p.leadsLost))}
+          ${this.kv('Reputacja i ranga', `${fmtNum(p.repLost)} · ${p.rankLost} → Stażysta`)}
+          ${this.kv('Szansa w rozmowie', `${fmtPct(p.callNow)} → ${fmtPct(p.callAfter)}`)}
+          ${this.kv('Podpis (standard)', `${fmtPct(p.closeNow)} → ${fmtPct(p.closeAfter)}`)}
+          ${this.kv('Cena leada', `${fmtMoney(p.leadCostNow)} → ${fmtMoney(p.leadCostAfter)}`)}
+          ${this.kv('Dojazd', `ok. ${Math.round(p.driveAfter)} s · ${p.next.distance} km`)}
         </div>
       </div>
-      <p class="muted small center">Decyzja jest nieodwracalna. Jak z tatuażem z imieniem byłej.</p>
-      <div class="modal-btns">
-        <button class="btn" data-act="close">Zostaję</button>
-        <button class="btn primary" data-act="dorebirth">🚀 Przebranżawiam się!</button>
-      </div>`);
+      ${p.prestigeOk ? '' : `<div class="note">Twoje auto ma prestiż ${fmtNum(p.prestige)}, a klienci w nowej branży oczekują ${p.next.expPrestige}. Premium cię wyśmieje.</div>`}
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Zostaję</button><button class="btn-wide" data-act="dorebirth">Przebranżawiam się</button></div>`);
   },
 
   /* ---------- STATYSTYKI ---------- */
   renderStats() {
     const s = Game.s, st = s.stats;
     const rows = [
-      ['⏱️ Czas gry', fmtTime(st.playTime)],
-      ['📞 Telefony', fmtNum(st.calls)],
-      ['🤝 Umowy', fmtNum(st.deals)],
-      ['🤖 Umowy zespołu', fmtNum(st.autoDeals)],
-      ['❌ Odmowy', fmtNum(st.fails)],
-      ['🎯 Skuteczność', st.calls ? fmtPct(st.deals / st.calls) : '—'],
-      ['💰 Zarobione łącznie', fmtMoney(st.earned)],
-      ['💸 Wydane łącznie', fmtMoney(st.spent)],
-      ['🏆 Najlepsza umowa', fmtMoney(st.bestDeal)],
-      ['📨 Wysłane SMS-y', fmtNum(st.sms)],
-      ['📇 Kupione leady', fmtNum(st.leadsBought)],
-      ['🛣️ Przejechane km', fmtNum(st.km)],
-      ['⛽ Spalone paliwo', fmtNum(st.fuelL) + ' l'],
-      ['⛽ Wydane na paliwo', fmtMoney(st.fuelSpent)],
-      ['🚓 Mandaty', `${fmtNum(st.fines)} (${fmtMoney(st.finesPaid)})`],
-      ['🔧 Zamontowane części', fmtNum(st.partsBought)],
-      ['🚗 Kupione auta', fmtNum(st.carsBought)],
-      ['🎲 Eventy', fmtNum(st.events)],
-      ['🔄 Przebranżowienia', fmtNum(s.rebirths)]
+      ['Czas gry', fmtTime(st.playTime)], ['Rozmowy', fmtNum(st.calls)], ['Umowy', fmtNum(st.deals)],
+      ['Umowy osobiste', fmtNum(st.manualDeals)], ['Umowy zespołu', fmtNum(st.autoDeals)], ['Odmowy', fmtNum(st.fails)],
+      ['Klient się rozmyślił', fmtNum(st.lostMeetings)], ['Wygasłe leady', fmtNum(st.expired)],
+      ['Zarobione', fmtMoney(st.earned)], ['Wydane', fmtMoney(st.spent)], ['Najlepsza umowa', fmtMoney(st.bestDeal)],
+      ['SMS-y', fmtNum(st.sms)], ['Kupione leady', fmtNum(st.leadsBought)], ['Przejechane', fmtNum(st.km) + ' km'],
+      ['Spalone paliwo', fmtNum(st.fuelL) + ' l'], ['Na paliwo', fmtMoney(st.fuelSpent)],
+      ['Mandaty', `${fmtNum(st.fines)} · ${fmtMoney(st.finesPaid)}`], ['Zamontowane części', fmtNum(st.partsBought)],
+      ['Kupione auta', fmtNum(st.carsBought)], ['Eventy', fmtNum(st.events)], ['Przebranżowienia', fmtNum(s.rebirths)]
     ];
-    const achCount = Object.keys(s.achievements).length;
+    const got = Object.keys(s.achievements).length;
     const ach = DATA.achievements.map(a => {
-      const got = !!s.achievements[a.id];
-      return `<div class="ach ${got ? 'got' : ''}"><div class="ach-ico">${got ? '🏆' : '🔒'}</div><div><b>${escapeHtml(a.name)}</b><div class="muted small">${escapeHtml(a.desc)}</div></div></div>`;
+      const ok = !!s.achievements[a.id];
+      return `<div class="ach ${ok ? 'got' : ''}">${ok ? tile('trophy', C.yellow) : tile('lock', '#3a3a3c')}<div><div class="row-title">${escapeHtml(a.name)}</div><div class="row-sub">${escapeHtml(a.desc)}</div></div></div>`;
     }).join('');
-    return `
-    <div class="card"><h3>📊 Statystyki</h3>${rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-    <div class="card"><h3>🏆 Osiągnięcia ${achCount}/${DATA.achievements.length}</h3><p class="muted small">Każde osiągnięcie: +1% prowizji na zawsze.</p><div class="ach-grid">${ach}</div></div>
-    <div class="card"><h3>💾 Zapis gry</h3>
-      <p class="muted small">Gra zapisuje się sama co 10 sekund (w tej przeglądarce). Żeby przenieść postęp na inne urządzenie, wyeksportuj zapis jako tekst i wklej go tam w „Importuj”.</p>
-      <div class="grid-actions">
-        <button class="btn" data-act="save"><b>💾 Zapisz teraz</b></button>
-        <button class="btn" data-act="export"><b>📤 Eksportuj</b></button>
-        <button class="btn" data-act="import"><b>📥 Importuj</b></button>
-        <button class="btn danger" data-act="reset"><b>🗑️ Reset gry</b></button>
-      </div>
-    </div>
-    <p class="muted small center">Handlowiec Simulator · z pozdrowieniami dla Wikielca 🌲</p>`;
+    return `<h1 class="large">Statystyki</h1>
+      ${this.section('', rows.map(([k, v]) => this.kv(k, v)).join(''))}
+      <div class="sec-h">Osiągnięcia<span>${got}/${DATA.achievements.length}</span></div>
+      <div class="ach-grid">${ach}</div><div class="sec-f">Każde osiągnięcie: +1% prowizji na zawsze.</div>
+      ${this.section('Zapis', `
+        ${this.row({ tile: tile('save', C.blue), title: 'Zapisz teraz', right: this.pill('Zapisz', 'save') })}
+        ${this.row({ tile: tile('upload', C.green), title: 'Eksportuj jako tekst', right: this.pill('Eksport', 'export') })}
+        ${this.row({ tile: tile('save', C.indigo), title: 'Importuj z tekstu', right: this.pill('Import', 'import') })}
+        ${this.row({ tile: tile('trash', C.red), title: 'Zacznij od nowa', right: this.pill('Reset', 'reset', undefined, undefined, 'red') })}
+      `, 'Gra zapisuje się sama co 10 sekund. Eksport przenosi postęp między Safari a aplikacją na ekranie początkowym.')}`;
   },
 
+  /* ---------- ARKUSZE ---------- */
   showExport() {
-    const txt = Save.exportText(Game.s);
-    this.openModal(`<h2>📤 Eksport zapisu</h2><p class="muted small">Skopiuj cały tekst i schowaj (np. w notatkach). To twój postęp.</p>
-      <textarea id="exportBox" readonly rows="8">${escapeHtml(txt)}</textarea>
-      <div class="modal-btns"><button class="btn" data-act="close">Zamknij</button><button class="btn primary" data-act="copy">📋 Kopiuj</button></div>`);
-    setTimeout(() => { const t = document.getElementById('exportBox'); t && t.select(); }, 50);
+    this.openSheet(`<div class="sheet-title">Eksport zapisu</div><div class="sheet-sub">Skopiuj i schowaj w Notatkach.</div>
+      <textarea id="exportBox" readonly rows="7">${escapeHtml(Save.exportText(Game.s))}</textarea>
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Zamknij</button><button class="btn-wide" data-act="copy">Kopiuj</button></div>`);
   },
   copyExport() {
     const t = document.getElementById('exportBox');
-    const done = () => this.toast('📋 Skopiowano do schowka', 'good');
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t.value).then(done, () => { t.select(); document.execCommand('copy'); done(); });
-    else { t.select(); document.execCommand('copy'); done(); }
+    const done = () => this.toast('Skopiowano', 'good');
+    const legacy = () => { t.select(); document.execCommand('copy'); done(); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t.value).then(done, legacy); else legacy();
   },
   showImport() {
-    this.openModal(`<h2>📥 Import zapisu</h2><p class="muted small">Wklej tekst z eksportu. <b>Obecny postęp zostanie zastąpiony.</b></p>
-      <textarea id="importBox" rows="8" placeholder="HS1:..."></textarea>
-      <div class="modal-btns"><button class="btn" data-act="close">Anuluj</button><button class="btn primary" data-act="doimport">Wczytaj</button></div>`);
+    this.openSheet(`<div class="sheet-title">Import zapisu</div><div class="sheet-sub">Obecny postęp zostanie zastąpiony.</div>
+      <textarea id="importBox" rows="7" placeholder="HS1:..."></textarea>
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Anuluj</button><button class="btn-wide" data-act="doimport">Wczytaj</button></div>`);
   },
   doImport() {
     try {
-      const st = Save.importText(document.getElementById('importBox').value);
-      Game.s = st;
-      Save.save(st);
-      this.closeModal();
-      this.toast('✅ Zapis wczytany', 'good');
+      Game.s = Save.importText(document.getElementById('importBox').value);
+      Save.save(Game.s);
+      this.closeSheet();
+      this.toast('Zapis wczytany', 'good');
       this.render();
-    } catch (e) {
-      this.toast('❌ Zły zapis: ' + e.message, 'bad');
-    }
+    } catch (e) { this.toast('Zły zapis: ' + e.message, 'bad'); }
   },
   showReset() {
-    this.openModal(`<h2>🗑️ Reset gry</h2><p>Na pewno? Stracisz <b>wszystko</b>: auta, tuning, kasę, osiągnięcia. Bora wróci z przebiegiem 420 tys.</p>
-      <p class="muted small">Zrób najpierw eksport, jeśli chcesz mieć kopię.</p>
-      <div class="modal-btns"><button class="btn" data-act="close">Nie, wróć</button><button class="btn danger" data-act="doreset">Tak, kasuj</button></div>`);
+    this.openSheet(`<div class="sheet-title">Zacząć od nowa?</div><div class="sheet-sub">Stracisz wszystko: auta, tuning, pieniądze i osiągnięcia. Bora wróci z przebiegiem 420 tys.</div>
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Anuluj</button><button class="btn-wide red" data-act="doreset">Usuń postęp</button></div>`);
   },
-
   confirmBuyCar(id) {
     const c = carById(id);
-    if (Game.s.money < c.price) { this.toast('Za mało kasy. Bank się śmieje.', 'bad'); return; }
-    this.openModal(`<h2>🚗 ${escapeHtml(c.name)}</h2><div class="car-view">${carSVG(c.id, {})}</div>
-      <p>${escapeHtml(c.desc)}</p><p class="center big">${fmtMoney(c.price)}</p>
-      <div class="modal-btns"><button class="btn" data-act="close">Jeszcze pomyślę</button><button class="btn primary" data-act="buycar-ok" data-id="${c.id}">Biorę!</button></div>`);
-    this.modalOk = () => Game.buyCar(id);
+    if (Game.s.money < c.price) { this.toast('Za mało pieniędzy', 'bad'); return; }
+    this.openSheet(`<div class="showroom small">${carSVG(c.id, {})}</div><div class="sheet-title">${escapeHtml(c.name)}</div>
+      <div class="sheet-sub">${escapeHtml(c.desc)}</div><div class="sheet-price">${fmtMoney(c.price)}</div>
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Anuluj</button><button class="btn-wide" data-act="ok">Kup</button></div>`, () => Game.buyCar(id));
   },
   confirmPart(id) {
     const p = partById(id);
-    // drogie części (Ultra) potwierdzamy, tanie lecą od razu
     if (p.price < 100000 || Game.s.money < p.price) { Game.buyPart(id); return; }
-    this.openModal(`<h2>💎 ${escapeHtml(p.name)}</h2><p>${escapeHtml(p.desc)}</p><div class="fx center">${this.fxText(p.fx)}</div><p class="center big">${fmtMoney(p.price)}</p>
-      <p class="muted small center">Montaż do: ${escapeHtml(Game.car().name)}</p>
-      <div class="modal-btns"><button class="btn" data-act="close">Anuluj</button><button class="btn primary" data-act="buycar-ok">Montuj!</button></div>`);
-    this.modalOk = () => Game.buyPart(id);
+    this.openSheet(`<div class="sheet-title">${escapeHtml(p.name)}</div><div class="sheet-sub">${escapeHtml(p.desc)}</div><div class="fx center">${this.fxText(p.fx)}</div>
+      <div class="sheet-price">${fmtMoney(p.price)}</div><div class="sheet-sub">Montaż do: ${escapeHtml(Game.car().name)}</div>
+      <div class="sheet-btns"><button class="btn-wide gray" data-act="close">Anuluj</button><button class="btn-wide" data-act="ok">Zamontuj</button></div>`, () => Game.buyPart(id));
   },
-
   showEvent(ev, result) {
-    if (this.modalOpen()) { this.toast(`${ev.good ? '🎁' : '⚠️'} ${ev.title}: ${result}`, ev.good ? 'good' : 'bad'); return; }
-    this.openModal(`<div class="event ${ev.good ? 'good' : 'bad'}">
-      <div class="event-ico">${ev.good ? '🎁' : '⚠️'}</div>
-      <h2>${escapeHtml(ev.title)}</h2><p>${escapeHtml(ev.text)}</p><p class="event-res">${result}</p>
-      <div class="modal-btns"><button class="btn primary" data-act="close">${ev.good ? 'Super!' : 'No trudno…'}</button></div></div>`);
-    if (ev.good) this.burst('✨', 12);
+    if (this.sheetOpen()) { this.toast(`${ev.title}: ${result}`, ev.good ? 'good' : 'bad'); return; }
+    this.openSheet(`<div class="event-ic">${tile(ev.good ? 'gift' : 'alert', ev.good ? C.green : C.red)}</div>
+      <div class="sheet-title">${escapeHtml(ev.title)}</div><div class="sheet-sub">${escapeHtml(ev.text)}</div>
+      <div class="event-res ${ev.good ? 'pos' : 'neg'}">${result}</div>
+      <div class="sheet-btns"><button class="btn-wide" data-act="close">OK</button></div>`);
   },
-
   showOffline(r) {
-    this.openModal(`<h2>☕ Witaj z powrotem!</h2><p>Nie było cię ${fmtTime(r.away)}. Zespół pracował (na pół gwizdka, bo szef nie patrzył).</p>
-      <p class="center big">+${fmtMoney(Math.max(0, r.money))}</p><p class="center muted">${fmtNum(r.deals)} umów</p>
-      <div class="modal-btns"><button class="btn primary" data-act="close">Do roboty!</button></div>`);
+    this.openSheet(`<div class="sheet-title">Witaj z powrotem</div><div class="sheet-sub">Nie było cię ${fmtTime(r.away)}. Zespół pracował na pół gwizdka.</div>
+      <div class="sheet-price pos">+${fmtMoney(Math.max(0, r.money))}</div><div class="sheet-sub">${fmtNum(r.deals)} umów</div>
+      <div class="sheet-btns"><button class="btn-wide" data-act="close">Do roboty</button></div>`);
   },
 
-  /* ---------- MODAL / TOAST / FX ---------- */
-  openModal(html) {
-    const m = document.getElementById('modal');
-    m.querySelector('.modal-box').innerHTML = html;
+  openSheet(html, onOk) {
+    const m = document.getElementById('sheet');
+    m.querySelector('.sheet-box').innerHTML = '<div class="grabber"></div>' + html;
     m.classList.remove('hidden');
-    m.querySelectorAll('[data-act="buycar-ok"]').forEach(b => b.addEventListener('click', () => { this.closeModal(); this.modalOk && this.modalOk(); this.modalOk = null; }, { once: true }));
+    this.sheetOk = onOk || null;
   },
-  closeModal() { document.getElementById('modal').classList.add('hidden'); this.modalOk = null; },
-  modalOpen() { return !document.getElementById('modal').classList.contains('hidden'); },
+  closeSheet() { document.getElementById('sheet').classList.add('hidden'); this.sheetOk = null; },
+  sheetOpen() { return !document.getElementById('sheet').classList.contains('hidden'); },
 
   toast(text, kind) {
     const box = document.getElementById('toasts');
-    // ten sam komunikat nie mnoży się — tylko licznik ×N i odświeżony czas
     let t = [...box.children].find(x => x.dataset.text === text);
     if (t) {
       t.dataset.count = (+t.dataset.count || 1) + 1;
@@ -481,71 +442,38 @@ const UI = {
       t = document.createElement('div');
       t.className = 'toast ' + (kind || '');
       t.dataset.text = text;
-      t.textContent = text;
-      const n = document.createElement('span'); n.className = 'n'; t.appendChild(n);
-      box.appendChild(t);
-      while (box.children.length > 3) box.firstChild.remove();
+      t.innerHTML = `<span class="dot"></span><span class="tx"></span><span class="n"></span>`;
+      t.querySelector('.tx').textContent = text;
+      box.prepend(t);
+      while (box.children.length > 3) box.lastChild.remove();
     }
-    t._t1 = setTimeout(() => t.classList.add('out'), 2400);
-    t._t2 = setTimeout(() => t.remove(), 2900);
+    t._t1 = setTimeout(() => t.classList.add('out'), 2300);
+    t._t2 = setTimeout(() => t.remove(), 2700);
+  },
+  flashMoney() {
+    document.querySelectorAll('[data-live="money"]').forEach(el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
   },
 
-  floatText(text, kind, anchor) {
-    const layer = document.getElementById('fx-layer');
-    const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
-    const d = document.createElement('div');
-    d.className = 'float ' + kind;
-    d.textContent = text;
-    d.style.left = (r.left + r.width / 2 + rand(-50, 50)) + 'px';
-    d.style.top = (r.top + r.height * 0.3) + 'px';
-    layer.appendChild(d);
-    setTimeout(() => d.remove(), 1200);
-  },
-  burst(emoji, n, anchor) {
-    const layer = document.getElementById('fx-layer');
-    const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2.5, width: 0, height: 0 };
-    for (let i = 0; i < n; i++) {
-      const d = document.createElement('div');
-      d.className = 'particle';
-      d.textContent = emoji;
-      d.style.left = (r.left + r.width / 2) + 'px';
-      d.style.top = (r.top + r.height / 2) + 'px';
-      const a = Math.random() * Math.PI * 2, dist = rand(60, 160);
-      d.style.setProperty('--dx', Math.cos(a) * dist + 'px');
-      d.style.setProperty('--dy', (Math.sin(a) * dist - 60) + 'px');
-      layer.appendChild(d);
-      setTimeout(() => d.remove(), 1100);
-    }
-  },
-
-  /* ================= AKTUALIZACJA NA ŻYWO ================= */
+  /* ---------- AKTUALIZACJA NA ŻYWO ---------- */
   updateLive() {
-    const G = Game, s = G.s, st = G.carStats();
-    const rk = G.rankIndex(), ind = G.ind();
-    const next = DATA.ranks[rk + 1];
-    const curAt = DATA.ranks[rk].at * ind.reqRep;
-    const rankProg = next ? (s.rep - curAt) / (next.at * ind.reqRep - curAt) : 1;
-    const income = G.autoCallRate() * G.chance() * G.commission();
+    const G = Game, s = G.s, st = G.carStats(), ind = G.ind(), rk = G.rankIndex();
+    const next = DATA.ranks[rk + 1], curAt = DATA.ranks[rk].at * ind.reqRep;
+    const trip = s.trips[0] && s.trips[0].state === 'driving' ? s.trips[0] : null;
     const vals = {
       money: fmtMoney(s.money),
       leads: fmtNum(Math.floor(s.leads)),
       rep: fmtNum(Math.floor(s.rep)),
-      fuel: `${s.fuel.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} / ${st.tank} l`,
-      industryIcon: ind.icon,
-      rankName: `${ind.name} · ${DATA.ranks[rk].name}`,
-      rankProgress: next ? `${fmtNum(Math.floor(s.rep))} / ${fmtNum(next.at * ind.reqRep)} rep → ${next.name}` : 'Prezes! Możesz się przebranżowić',
-      chance: fmtPct(G.chance()),
-      commission: fmtMoney(G.commission()),
-      fuelPerDeal: G.fuelPerDeal().toLocaleString('pl-PL', { maximumFractionDigits: 2 }) + ' l',
-      risk: st.risk.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + '%',
-      smsInfo: s.smsCd > 0 ? `za ${Math.ceil(s.smsCd)} s` : `+${G.smsAmount()} leadów`,
+      fuelL: `${f1(s.fuel)} l`,
+      topMeta: `${ind.name} · ${DATA.ranks[rk].name}`,
+      smsInfo: s.smsCd > 0 ? `Gotowe za ${Math.ceil(s.smsCd)} s` : `+${G.smsAmount()} leadów`,
       leadsMax: `${fmtNum(G.maxLeadsAffordable())} szt.`,
       refuelCost: fmtMoney(G.refuelCost()),
+      fuelPrice: `${f2(G.fuelPrice())} zł/l · brakuje ${f1(Math.max(0, st.tank - s.fuel))} l`,
       fuel10: fmtMoney(Math.min(10, Math.max(0, st.tank - s.fuel)) * G.fuelPrice()),
-      autoRate: G.autoCallRate().toLocaleString('pl-PL', { maximumFractionDigits: 1 }),
-      adsRate: G.adsRate().toLocaleString('pl-PL', { maximumFractionDigits: 1 }),
-      incomeRate: fmtMoney(income),
-      eventTimer: fmtTime(s.eventTimer)
+      autoRate: f1(G.autoCallRate()),
+      adsRate: f1(G.adsRate()),
+      incomeRate: fmtMoney(G.autoCallRate() * G.teamChance() * G.commission()),
+      tripLeft: trip ? `${Math.max(0, Math.ceil(trip.left))} s` : ''
     };
     document.querySelectorAll('[data-live]').forEach(el => {
       const v = vals[el.dataset.live];
@@ -553,31 +481,29 @@ const UI = {
     });
     const bars = {
       fuel: s.fuel / st.tank,
-      rank: rankProg,
-      sms: s.smsCd > 0 ? s.smsCd / G.smsCooldown() : 0
+      rank: next ? (s.rep - curAt) / (next.at * ind.reqRep - curAt) : 1,
+      call: s.callActive ? 1 - s.callActive.left / s.callActive.total : 0,
+      trip: trip ? 1 - trip.left / trip.total : 0
     };
     document.querySelectorAll('[data-live-bar]').forEach(el => {
       const v = bars[el.dataset.liveBar];
       if (v !== undefined) el.style.width = (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%';
     });
+    const carPos = document.querySelector('[data-live-pos="trip"]');
+    if (carPos) carPos.style.left = `calc(${(Math.max(0, Math.min(1, bars.trip)) * 100).toFixed(1)}% - 12px)`;
     const fuelBar = document.querySelector('[data-live-bar="fuel"]');
     if (fuelBar) fuelBar.classList.toggle('low', bars.fuel < 0.2);
+    s.inbox.forEach(l => {
+      const el = document.querySelector(`[data-ttl="${l.id}"]`);
+      if (el) { el.style.width = (l.ttl / l.maxTtl * 100).toFixed(1) + '%'; el.classList.toggle('low', l.ttl < 8); }
+    });
     document.querySelectorAll('[data-cost]').forEach(el => { el.disabled = s.money < +el.dataset.cost; });
-    const callBtn = document.querySelector('.call-btn');
-    if (callBtn) {
-      const empty = s.leads < 1 && !(s.upgrades.crm && s.settings.autoLeads && s.money >= G.leadCost());
-      callBtn.classList.toggle('empty', empty);
-      const lbl = callBtn.querySelector('.call-label');
-      const want = empty ? 'BRAK LEADÓW' : 'DZWOŃ';
-      if (lbl.textContent !== want) { lbl.textContent = want; lbl.style.fontSize = empty ? '1.25rem' : ''; }
-    }
-    const smsBtn = document.querySelector('[data-act="sms"]');
-    if (smsBtn) smsBtn.disabled = s.smsCd > 0;
+    const sms = document.querySelector('[data-act="sms"]');
+    if (sms) sms.disabled = s.smsCd > 0;
     s.buffs.forEach(b => { const el = document.querySelector(`[data-buff="${CSS.escape(b.label)}"]`); if (el) el.textContent = Math.ceil(b.left) + ' s'; });
-
     if (this.logDirty) {
       const log = document.getElementById('log');
-      if (log) log.innerHTML = s.log.slice(0, 12).map(l => `<li class="${l.k}">${l.t}</li>`).join('') || '<li class="muted">Cisza. Czas dzwonić!</li>';
+      if (log) log.innerHTML = s.log.slice(0, 10).map(l => `<div class="log-row ${l.k}"><span class="dot"></span><div>${l.t}</div></div>`).join('') || '<div class="log-row"><span class="dot"></span><div class="muted">Cisza. Wybierz lead i dzwoń.</div></div>';
       this.logDirty = false;
     }
   }

@@ -18,16 +18,19 @@ function defaultState() {
     upgrades: { phone: 0, suit: 0, course: 0, intern: 0, team: 0, ads: 0, fuelcard: 0, crm: 0 },
     settings: { autoFuel: true, autoLeads: true, keepMoney: 0 },
     smsCd: 0,                         // sekundy do kolejnych SMS-ów
+    inbox: [],                        // leady do wyboru
+    trips: [],                        // kalendarz spotkań (pierwsze = w trasie)
+    callActive: null,                 // rozmowa w toku
+    leadSeq: 0,
     buffs: [],                        // { type, mult, left, label }
     eventTimer: 420,                  // sekundy do eventu
-    fineCd: 0,                        // ochrona przed seryjnymi mandatami
-    acc: { calls: 0, deals: 0, ads: 0 },
+    acc: { calls: 0, deals: 0, ads: 0, inbox: 0 },
     achievements: {},
     log: [],
     stats: {
       calls: 0, deals: 0, fails: 0, earned: 0, spent: 0, sms: 0, leadsBought: 0,
       fuelL: 0, fuelSpent: 0, km: 0, fines: 0, finesPaid: 0, partsBought: 0, carsBought: 0,
-      events: 0, playTime: 0, autoDeals: 0, nofuel: 0, prezesCount: 0, bestDeal: 0,
+      events: 0, playTime: 0, autoDeals: 0, manualDeals: 0, premiumDeals: 0, wiesDeals: 0, expired: 0, lostMeetings: 0, nofuel: 0, prezesCount: 0, bestDeal: 0,
       started: Date.now()
     },
     lastSeen: Date.now()
@@ -66,6 +69,9 @@ function sanitizeState(s) {
   if (!s.cars[s.car]) s.car = 'bora';
   if (!Array.isArray(s.buffs)) s.buffs = [];
   if (!Array.isArray(s.log)) s.log = [];
+  if (!Array.isArray(s.inbox)) s.inbox = [];
+  if (!Array.isArray(s.trips)) s.trips = [];
+  s.trips.forEach(t => { if (t.state === 'driving' && !(t.left > 0)) t.state = 'queued'; });
   return s;
 }
 

@@ -1,30 +1,36 @@
-# 📞 Handlowiec Simulator — Handlarz z Wikielca
+# Handlowiec — Handlarz z Wikielca
 
-Przeglądarkowa gra clicker/idle o handlowcu, który zaczyna od sprzedawania Internetu z VW Bory 1.9 TDI z 2001 roku, a kończy na prywatnych odrzutowcach. Czysty HTML + CSS + JavaScript, bez frameworków. Działa offline i jako aplikacja na iPhonie/iPadzie.
+Przeglądarkowa gra o handlowcu, który zaczyna od sprzedawania Internetu z VW Bory 1.9 TDI z 2001 roku, a kończy na prywatnych odrzutowcach. To nie jest clicker: liczą się decyzje, które leady brać, czym jechać i ile ryzykować. Minimalistyczny interfejs w stylu iOS, czysty HTML + CSS + JavaScript bez frameworków. Działa offline i jako aplikacja na iPhonie/iPadzie.
+
+## Jak się gra
+
+1. **Leady wpadają do skrzynki** i po chwili wygasają. Każdy ma typ (standardowy, wiejski, premium, pilny), temperaturę (zimny, ciepły, gorący), odległość i stawkę.
+2. **Dzwonisz** do wybranego klienta. Szansa zależy od kursu sprzedaży, telefonu i typu leada.
+3. **Umówione spotkanie to trasa.** Auto spala paliwo, jedzie zależnie od prędkości, a tuning „wiejski” niesie ryzyko mandatu.
+4. **Na miejscu klient podpisuje albo nie.** Premium patrzy na prestiż auta, wiejski na szacunek na dzielni, pilny na to, jak szybko dojedziesz.
 
 ## Co jest w grze
 
-- **Biuro** – wielki przycisk „Dzwoń” (szansa na umowę, prowizja, reputacja), leady (kupowane albo „Wyślij SMS-y” z cooldownem), paliwo zużywane przy dojazdach, tankowanie.
-- **Garaż** – auto narysowane w SVG, które zmienia wygląd z każdą częścią. Warsztat ma 53 części w 3 kategoriach:
-  - 🔧 **Normalny** – felgi, opony, gwint, chip Stage 1–3, intercooler, dwumasa, wydech… (spalanie i szybkość)
-  - 🌲 **Wieś** – cięte sprężyny, choinki, LED pod autem, prosta rura, naklejki JDM, spojler od innego auta, szyberdach z taśmy… (szacunek, ale też ryzyko mandatu)
-  - 💎 **Ultra** – bodykit, swap silnika, turbo, airride, wrap, nitro, drzwi lambo… (bardzo drogie, duże bonusy)
-- **Sklep** – 19 aut (od Daewoo Tico po Złotego Poloneza) i ulepszenia: telefon, garnitur, kurs sprzedaży, stażyści, zespół, reklama, karta paliwowa, CRM.
-- **Branże** – Internet → Telefony → Auta używane → Nieruchomości → Jachty → Prywatne odrzutowce. Przebranżowienie (rebirth) daje stały mnożnik ×1,5 do prowizji. Przed decyzją widać dokładnie nagrodę i ryzyko.
-- **Rangi** w każdej branży: Stażysta → Handlowiec → Senior → Kierownik → Prezes.
-- **Eventy losowe** co 6–10 minut, dopasowane do branży i stylu tuningu.
-- **Statystyki i 34 osiągnięć** (każde daje +1% prowizji na zawsze).
-- **Zapis**: automatycznie co 10 s w przeglądarce, do tego eksport/import jako tekst. Postęp offline (zespół pracuje na pół gwizdka do 4 h).
+- **Biuro**: saldo, skrzynka leadów z licznikiem czasu, trasy na żywo, kupowanie leadów i SMS-y, stacja paliw, zespół i dziennik.
+- **Garaż**: 19 prawdziwych aut narysowanych wektorowo w realnych proporcjach. Auto zmienia wygląd z każdą częścią. Warsztat ma 53 części w 3 kategoriach: Normalny, Wieś (szacunek kontra mandaty) i Ultra.
+- **Sklep**: ulepszenia (telefon, garnitur, kurs, stażyści, zespół, reklama, karta paliwowa, CRM) oraz salon aut.
+- **Branże**: Internet → Telefony → Auta używane → Nieruchomości → Jachty → Prywatne odrzutowce. Przebranżowienie daje stały mnożnik prowizji. Przed decyzją widać, co zyskujesz i co ryzykujesz.
+- **Rangi**: Stażysta → Handlowiec → Senior → Kierownik → Prezes.
+- **Eventy losowe** co 6–10 minut.
+- **Statystyki i 37 osiągnięć**, każde daje +1% prowizji na zawsze.
+- **Zapis**: automatycznie co 10 s, eksport i import jako tekst, postęp offline do 4 h (zespół pracuje na pół gwizdka).
 
 ## Struktura plików
 
 ```
 index.html        – szkielet strony
-css/style.css     – wygląd (ciemny motyw, pod iPhone/iPad)
+css/style.css     – wygląd w stylu iOS (ciemny motyw)
 js/data.js        – dane: auta, części, branże, ulepszenia, eventy, osiągnięcia
 js/state.js       – stan gry, zapis/odczyt, eksport/import, formatowanie liczb
-js/game.js        – logika gry (telefony, paliwo, zespół, rebirth, eventy)
-js/carsvg.js      – rysowanie auta w SVG
+js/game.js        – logika gry (leady, rozmowy, trasy, paliwo, zespół, rebirth, eventy)
+js/models.js      – wymiary i sylwetki prawdziwych aut
+js/carsvg.js      – rysowanie auta i tuningu w SVG
+js/icons.js       – ikony interfejsu
 js/ui.js          – interfejs i zakładki
 js/main.js        – start, pętla gry, autosave
 manifest.json     – opis aplikacji PWA

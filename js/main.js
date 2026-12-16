@@ -6,10 +6,16 @@
   Game.s = loaded || defaultState();
   const fresh = !loaded;
 
+  // pasek zakładek z ikonami
+  document.getElementById('tabbar').innerHTML = [
+    ['office', 'building', 'Biuro'], ['garage', 'car', 'Garaż'], ['shop', 'bag', 'Sklep'],
+    ['industry', 'chart', 'Branże'], ['stats', 'gauge', 'Statystyki']
+  ].map(([id, ic, label], i) => `<button data-tab="${id}" class="${i ? '' : 'active'}">${icon(ic)}<span>${label}</span></button>`).join('');
+
   UI.init();
 
   if (fresh) {
-    Game.log('👋 Pierwszy dzień w pracy. Szef dał ci Borę, 30 leadów i powiedział: „Dzwoń”. To dzwoń.', 'good');
+    Game.log('Pierwszy dzień w pracy. Szef dał ci Borę, 30 leadów i powiedział: „Dzwoń”. Wybierz klienta.', 'good');
     UI.render();
   } else {
     const off = Game.offlineProgress();

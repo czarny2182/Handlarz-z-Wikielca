@@ -20,7 +20,7 @@ DATA.cars = [
   { id: 'sklasa',  name: 'Mercedes S W221 500',         price: 650000,    fuel: 12.5,speed: 250, prestige: 45,  tank: 90,  body: 'limo',  color: '#111111', desc: 'Klient widzi S-klasę i podpisuje bez czytania.' },
   { id: 'p911',    name: 'Porsche 911 Carrera S',       price: 1500000,   fuel: 11.0,speed: 308, prestige: 58,  tank: 64,  body: 'coupe', color: '#e8c21b', desc: 'Silnik z tyłu, rozsądek też gdzieś z tyłu.' },
   { id: 'rr',      name: 'Range Rover Autobiography',   price: 3000000,   fuel: 13.0,speed: 225, prestige: 66,  tank: 90,  body: 'suv',   color: '#2c3a2f', desc: 'Pół dnia w serwisie, pół dnia w prestiżu.' },
-  { id: 'g63',     name: 'Mercedes G63 AMG',            price: 7000000,   fuel: 17.0,speed: 220, prestige: 76,  tank: 100, body: 'suv',   color: '#1e1e1e', desc: 'Kanciak. Nawet sołtys zdejmuje czapkę.' },
+  { id: 'g63',     name: 'Mercedes G63 AMG',            price: 7000000,   fuel: 17.0,speed: 220, prestige: 76,  tank: 100, body: 'suv',   color: '#2a2b2e', desc: 'Kanciak. Nawet sołtys zdejmuje czapkę.' },
   { id: 'bentley', name: 'Bentley Continental GT',      price: 20000000,  fuel: 15.0,speed: 318, prestige: 88,  tank: 90,  body: 'coupe', color: '#0f3d2e', desc: 'Skóra, drewno i W12. Pachnie pieniędzmi.' },
   { id: 'huracan', name: 'Lamborghini Huracán',         price: 60000000,  fuel: 14.0,speed: 325, prestige: 100, tank: 83,  body: 'super', color: '#7ac70c', desc: 'Jak przejedziesz przez Wikielec, to ludzie gadają do Wielkanocy.' },
   { id: 'phantom', name: 'Rolls-Royce Phantom',         price: 180000000, fuel: 15.0,speed: 250, prestige: 125, tank: 100, body: 'limo',  color: '#e8e4dc', desc: 'Parasol w drzwiach. Szofer opcjonalny.' },
@@ -102,9 +102,9 @@ DATA.parts = [
 ];
 
 DATA.partCats = [
-  { id: 'normal', name: 'Normalny', icon: '🔧', desc: 'Bonusy do spalania i szybkości. Bez ryzyka.' },
-  { id: 'wies',   name: 'Wieś',     icon: '🌲', desc: 'Szacunek na dzielni, ale drogówka też patrzy. Każda część dokłada szansę na mandat.' },
-  { id: 'ultra',  name: 'Ultra',    icon: '💎', desc: 'Kosmicznie drogie, kosmiczne bonusy.' }
+  { id: 'normal', name: 'Normalny', icon: 'wrench', desc: 'Bonusy do spalania i szybkości. Bez ryzyka.' },
+  { id: 'wies',   name: 'Wieś',     icon: 'leaf', desc: 'Szacunek na dzielni, ale drogówka też patrzy. Każda część dokłada szansę na mandat.' },
+  { id: 'ultra',  name: 'Ultra',    icon: 'diamond', desc: 'Kosmicznie drogie, kosmiczne bonusy.' }
 ];
 
 /* ---------- BRANŻE ----------
@@ -112,17 +112,17 @@ DATA.partCats = [
    distance: km dojazdu do klienta, expPrestige: oczekiwany prestiż auta, rep: reputacja/umowa,
    reqMoney/reqRep: próg do przebranżowienia dalej (reqRep = ranga Prezes) */
 DATA.industries = [
-  { id: 'internet', name: 'Internet',          icon: '🌐', commission: 25,      chance: 0.45, leadCost: 2,      distance: 10,  expPrestige: 4,   rep: 1,  reqMoney: 50000,       reqRep: 1500,    fine: 200,
+  { id: 'internet', name: 'Internet',          icon: 'globe', commission: 25,      chance: 0.45, leadCost: 2,      distance: 10,  expPrestige: 4,   rep: 1,  reqMoney: 50000,       reqRep: 1500,    fine: 200,
     product: 'światłowód', client: ['Pani Halina z Wikielca', 'Sołtys', 'Pan Zdzisiu spod sklepu', 'Wujek Staszek', 'Proboszcz', 'Kółko Gospodyń Wiejskich'] },
-  { id: 'phones',   name: 'Telefony',          icon: '📱', commission: 120,     chance: 0.38, leadCost: 10,     distance: 15,  expPrestige: 10,  rep: 2,  reqMoney: 2000000,     reqRep: 8000,   fine: 500,
+  { id: 'phones',   name: 'Telefony',          icon: 'phone', commission: 120,     chance: 0.38, leadCost: 10,     distance: 15,  expPrestige: 10,  rep: 2,  reqMoney: 2000000,     reqRep: 6000,   fine: 500,
     product: 'abonament z telefonem', client: ['Nastolatek z Iławy', 'Babcia Krysia', 'Pan Rysiek mechanik', 'Licealistka', 'Kierowca TIR-a', 'Pani z poczty'] },
-  { id: 'cars',     name: 'Auta używane',      icon: '🚗', commission: 900,     chance: 0.30, leadCost: 70,     distance: 30,  expPrestige: 25,  rep: 3,  reqMoney: 100000000,   reqRep: 30000,  fine: 1500,
+  { id: 'cars',     name: 'Auta używane',      icon: 'car', commission: 900,     chance: 0.30, leadCost: 70,     distance: 30,  expPrestige: 25,  rep: 3,  reqMoney: 100000000,   reqRep: 20000,  fine: 1500,
     product: 'Golf IV od Niemca', client: ['Pan Marek z Ostródy', 'Młody z prawkiem od tygodnia', 'Rolnik po dopłatach', 'Taksówkarz', 'Handlarz konkurencji'] },
-  { id: 'estate',   name: 'Nieruchomości',     icon: '🏠', commission: 9000,    chance: 0.22, leadCost: 600,    distance: 40,  expPrestige: 45,  rep: 5,  reqMoney: 8000000000,  reqRep: 120000,  fine: 8000,
+  { id: 'estate',   name: 'Nieruchomości',     icon: 'house', commission: 9000,    chance: 0.22, leadCost: 600,    distance: 40,  expPrestige: 45,  rep: 5,  reqMoney: 8000000000,  reqRep: 70000,  fine: 8000,
     product: 'dom z widokiem na jezioro', client: ['Para z Warszawy', 'Deweloper', 'Pan z Anglii po latach', 'Lekarka z Olsztyna', 'Inwestor z Gdańska'] },
-  { id: 'yachts',   name: 'Jachty',            icon: '🛥️', commission: 120000,  chance: 0.15, leadCost: 8000,   distance: 120, expPrestige: 75,  rep: 8,  reqMoney: 80000000000, reqRep: 400000,  fine: 50000,
+  { id: 'yachts',   name: 'Jachty',            icon: 'boat', commission: 120000,  chance: 0.15, leadCost: 8000,   distance: 120, expPrestige: 75,  rep: 8,  reqMoney: 80000000000, reqRep: 160000,  fine: 50000,
     product: 'jacht na Jeziorak', client: ['Biznesmen z Sopotu', 'Piłkarz', 'Szejk na wakacjach w Iławie', 'Celebrytka', 'Prezes spółdzielni'] },
-  { id: 'jets',     name: 'Prywatne odrzutowce', icon: '🛩️', commission: 2000000, chance: 0.10, leadCost: 150000, distance: 250, expPrestige: 110, rep: 12, reqMoney: Infinity,    reqRep: 1500000, fine: 500000,
+  { id: 'jets',     name: 'Prywatne odrzutowce', icon: 'plane', commission: 2000000, chance: 0.10, leadCost: 150000, distance: 250, expPrestige: 110, rep: 12, reqMoney: Infinity,    reqRep: 350000, fine: 500000,
     product: 'odrzutowiec', client: ['Miliarder z Monako', 'Gwiazda rocka', 'Oligarcha', 'Influencer z 10 mln obserwujących', 'Właściciel sieci dyskontów'] }
 ];
 
@@ -130,34 +130,50 @@ DATA.REBIRTH_MULT = 1.5;
 
 /* ---------- RANGI ---------- (ułamek reqRep branży) */
 DATA.ranks = [
-  { name: 'Stażysta',   at: 0,    mult: 1.00, icon: '🧑‍🎓' },
-  { name: 'Handlowiec', at: 0.10, mult: 1.15, icon: '👔' },
-  { name: 'Senior',     at: 0.30, mult: 1.35, icon: '💼' },
-  { name: 'Kierownik',  at: 0.60, mult: 1.60, icon: '📊' },
-  { name: 'Prezes',     at: 1.00, mult: 2.00, icon: '👑' }
+  { name: 'Stażysta',   at: 0,    mult: 1.00 },
+  { name: 'Handlowiec', at: 0.10, mult: 1.15 },
+  { name: 'Senior',     at: 0.30, mult: 1.35 },
+  { name: 'Kierownik',  at: 0.60, mult: 1.60 },
+  { name: 'Prezes',     at: 1.00, mult: 2.00 }
 ];
 
 /* ---------- ULEPSZENIA ---------- */
 DATA.upgrades = [
-  { id: 'phone',  name: 'Telefon',            icon: '📱', base: 50,   growth: 2.3,  max: 10, oneTime: false,
+  { id: 'phone',  name: 'Telefon',            icon: 'phone', base: 50,   growth: 2.3,  max: 10, oneTime: false,
     tiers: ['Nokia 3310', 'Siemens C35', 'Motorola RAZR', 'Sony Ericsson K750i', 'Samsung Galaxy S2', 'iPhone 4', 'Huawei z zagranicy', 'Samsung Fold', 'iPhone Pro Max', 'Złoty Vertu', 'Satelitarny z anteną'],
-    effect: 'SMS-y: +30% leadów i −2 s cooldownu, +3% prowizji na poziom' },
-  { id: 'suit',   name: 'Garnitur',           icon: '🤵', base: 80,   growth: 2.4,  max: 12, oneTime: false,
+    effect: 'Krótsze rozmowy, więcej odpowiedzi na SMS-y, co 3 poziomy +1 miejsce w skrzynce leadów, +3% prowizji' },
+  { id: 'suit',   name: 'Garnitur',           icon: 'suit', base: 80,   growth: 2.4,  max: 12, oneTime: false,
     tiers: ['Dres z bazaru', 'Koszula z komunii', 'Marynarka po tacie', 'Garnitur z Pepco', 'Garnitur z outletu', 'Bossy z wyprzedaży', 'Garnitur Vistula', 'Szyty na miarę', 'Włoski jedwab', 'Garnitur z kamizelką', 'Smoking z muszką', 'Garnitur ze złotą nitką', 'Prezesowski płaszcz'],
-    effect: '+4 prestiżu na poziom (dodaje się do auta)' },
-  { id: 'course', name: 'Kurs sprzedaży',     icon: '🎓', base: 100,  growth: 1.95, max: 20, oneTime: false,
-    effect: '+8% szansy na umowę na poziom (mnożnik)' },
-  { id: 'intern', name: 'Stażysta',           icon: '🧑‍💻', base: 60,   growth: 1.21, max: Infinity, oneTime: false,
-    effect: '+0,2 automatycznego telefonu/s. Jeździ twoim autem (zużywa połowę paliwa).' },
-  { id: 'team',   name: 'Handlowiec w zespole', icon: '👥', base: 2500, growth: 1.26, max: Infinity, oneTime: false,
-    effect: '+1,5 automatycznego telefonu/s.' },
-  { id: 'ads',    name: 'Reklama',            icon: '📢', base: 150,  growth: 1.23, max: Infinity, oneTime: false,
-    effect: '+0,4 leada/s (ulotki, Facebook, plakat na przystanku).' },
-  { id: 'fuelcard', name: 'Karta paliwowa',   icon: '💳', base: 750,  growth: 1, max: 1, oneTime: true,
+    effect: '+4 prestiżu na poziom — liczy się na spotkaniu' },
+  { id: 'course', name: 'Kurs sprzedaży',     icon: 'cap', base: 100,  growth: 1.95, max: 20, oneTime: false,
+    effect: '+8% szansy w rozmowie na poziom' },
+  { id: 'intern', name: 'Stażysta',           icon: 'person', base: 60,   growth: 1.21, max: Infinity, oneTime: false,
+    effect: 'Dzwoni sam: +0,2 rozmowy/s. Umowy zespołu dają bazową prowizję.' },
+  { id: 'team',   name: 'Handlowiec w zespole', icon: 'people', base: 2500, growth: 1.26, max: Infinity, oneTime: false,
+    effect: 'Doświadczony handlowiec: +1,5 rozmowy/s.' },
+  { id: 'ads',    name: 'Reklama',            icon: 'megaphone', base: 150,  growth: 1.23, max: Infinity, oneTime: false,
+    effect: '+0,4 leada/s (ulotki, Facebook, plakat na przystanku)' },
+  { id: 'fuelcard', name: 'Karta paliwowa',   icon: 'card', base: 750,  growth: 1, max: 1, oneTime: true,
     effect: 'Automatycznie tankuje do pełna, gdy bak spadnie poniżej 20%.' },
-  { id: 'crm',    name: 'CRM z auto-zakupem leadów', icon: '🖥️', base: 4000, growth: 1, max: 1, oneTime: true,
+  { id: 'crm',    name: 'CRM z auto-zakupem leadów', icon: 'cpu', base: 4000, growth: 1, max: 1, oneTime: true,
     effect: 'Automatycznie dokupuje leady, gdy się kończą (wydaje max 10% kasy naraz).' }
 ];
+
+/* ---------- TYPY LEADÓW ----------
+   Wybierasz, do kogo dzwonisz. Typ klienta decyduje, co się liczy na spotkaniu. */
+DATA.leadTypes = {
+  std:     { name: 'Standard',  value: 1.0, hint: 'Liczy się prestiż auta' },
+  wies:    { name: 'Wiejski',   value: 0.8, hint: 'Liczy się szacunek, prestiż mniej' },
+  premium: { name: 'Premium',   value: 2.2, hint: 'Prestiż auta albo nic' },
+  rush:    { name: 'Pilny',     value: 1.4, hint: 'Liczy się prędkość auta, szybko wygasa' }
+};
+DATA.leadTemps = {
+  cold: { name: 'Zimny',  chance: 0.6 },
+  warm: { name: 'Ciepły', chance: 1.0 },
+  hot:  { name: 'Gorący', chance: 1.5 }
+};
+// udział typów leadów w branżach [std, wies, premium, rush]
+DATA.leadMix = [[45, 35, 5, 15], [45, 28, 10, 17], [45, 20, 17, 18], [45, 8, 30, 17], [40, 3, 42, 15], [35, 1, 52, 12]];
 
 /* ---------- TEKSTY ROZMÓW ---------- */
 DATA.talk = {
@@ -269,6 +285,9 @@ DATA.achievements = [
   { id: 'deals10k',   name: 'Legenda handlu',         desc: 'Zamknij 10 000 umów.',             check: s => s.stats.deals >= 10000 },
   { id: 'deals100k',  name: 'Wilk z Wikielca',        desc: 'Zamknij 100 000 umów.',            check: s => s.stats.deals >= 100000 },
   { id: 'fail100',    name: 'Odporny na „nie”',       desc: 'Usłysz 100 odmów.',                check: s => s.stats.fails >= 100 },
+  { id: 'premium10',  name: 'Klient premium',         desc: 'Zamknij 10 umów z klientami premium.', check: s => s.stats.premiumDeals >= 10 },
+  { id: 'wies25',     name: 'Swój chłop',             desc: 'Zamknij 25 umów z wiejskimi klientami.', check: s => s.stats.wiesDeals >= 25 },
+  { id: 'expired50',  name: 'Nie odbieram',           desc: 'Pozwól wygasnąć 50 leadom.',       check: s => s.stats.expired >= 50 },
   { id: 'sms50',      name: 'Spamer gminny',          desc: 'Wyślij SMS-y 50 razy.',            check: s => s.stats.sms >= 50 },
   { id: 'money10k',   name: 'Na flaszkę i paliwo',    desc: 'Zarób łącznie 10 tys. zł.',        check: s => s.stats.earned >= 1e4 },
   { id: 'money1m',    name: 'Milioner z Wikielca',    desc: 'Zarób łącznie 1 mln zł.',          check: s => s.stats.earned >= 1e6 },
@@ -294,7 +313,7 @@ DATA.achievements = [
   { id: 'ind4',       name: 'Kapitan',                desc: 'Przejdź do branży Jachty.',        check: s => s.industry >= 4 },
   { id: 'ind5',       name: 'Pilot biznesu',          desc: 'Przejdź do branży Odrzutowce.',    check: s => s.industry >= 5 },
   { id: 'event10',    name: 'Życie pisze scenariusze',desc: 'Przeżyj 10 eventów.',              check: s => s.stats.events >= 10 },
-  { id: 'empty',      name: 'Na oparach',             desc: 'Spróbuj sprzedać z pustym bakiem.',check: s => s.stats.nofuel >= 1 },
+  { id: 'empty',      name: 'Na oparach',             desc: 'Utknij z umówionym spotkaniem i pustym bakiem.',check: s => s.stats.nofuel >= 1 },
   { id: 'polonez',    name: 'Złoty Polonez',          desc: 'Kup Złotego Poloneza.',            check: s => !!s.cars.polonez }
 ];
 
