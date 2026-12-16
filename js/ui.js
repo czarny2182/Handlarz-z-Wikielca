@@ -32,8 +32,8 @@ const UI = {
     Game.on('inbox', () => { if (this.tab === 'office') this.render(); });
     Game.on('log', () => { this.logDirty = true; });
     Game.on('toast', t => this.toast(t.text, t.kind));
-    Game.on('call', r => this.toast(r.ok ? 'Spotkanie umówione' : 'Odmowa', r.ok ? 'good' : ''));
     Game.on('deal', d => { this.toast(`Umowa podpisana · +${fmtMoney(d.amount)}`, 'good'); this.flashMoney(); });
+    this.initSheetDrag();
     Game.on('dealLost', d => this.toast(`${d.trip.client} nie podpisał`, 'bad'));
     Game.on('rankup', r => { this.toast(`Awans: ${r.name}`, 'gold'); this.render(); });
     Game.on('achievement', a => this.toast(`Osiągnięcie: ${a.name}`, 'gold'));
@@ -43,11 +43,12 @@ const UI = {
   },
 
   switchTab(t) {
+    const pane = document.getElementById('tab-' + t);
+    if (t === this.tab) { pane.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); return; }
     this.tab = t;
+    this.render(false);
     document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + t));
-    window.scrollTo(0, 0);
-    this.render();
+    document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s === pane));
   },
 
   onAction(e) {
@@ -83,16 +84,18 @@ const UI = {
     }
   },
 
-  render() {
+  render(animate) {
     const fn = { office: this.renderOffice, garage: this.renderGarage, shop: this.renderShop, industry: this.renderIndustry, stats: this.renderStats }[this.tab];
-    document.getElementById('tab-' + this.tab).innerHTML = fn.call(this);
+    const el = document.getElementById('tab-' + this.tab);
+    DOM.patch(el, fn.call(this), animate !== false && el.childElementCount > 0);
     this.logDirty = true;
     this.updateLive();
+    this.frame(0);
   },
 
   /* ---------- wspólne kawałki ---------- */
   row(o) {
-    return `<div class="row ${o.cls || ''}">${o.tile || ''}<div class="row-main"><div class="row-title">${o.title}</div>${o.sub ? `<div class="row-sub">${o.sub}</div>` : ''}</div>${o.right || ''}</div>`;
+    return `<div class="row ${o.cls || ''}"${o.key ? ` data-key="${o.key}"` : ''}>${o.tile || ''}<div class="row-main"><div class="row-title">${o.title}</div>${o.sub ? `<div class="row-sub">${o.sub}</div>` : ''}</div>${o.right || ''}</div>`;
   },
   kv(k, v, cls) { return `<div class="row kv ${cls || ''}"><div class="row-main"><div class="row-title">${k}</div></div><div class="row-val">${v}</div></div>`; },
   pill(label, act, id, cost, cls) {
@@ -108,7 +111,7 @@ const UI = {
   /* ---------- BIURO ---------- */
   renderOffice() {
     const G = Game, s = G.s, ind = G.ind(), rk = G.rankIndex();
-    const buffs = s.buffs.length ? `<div class="buffs">${s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}">${escapeHtml(b.label)} · <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('')}</div>` : '';
+    const buffs = `<div class="buffs">${s.buffs.map(b => `<div class="buff ${b.mult >= 1 ? 'pos' : 'neg'}" data-key="b-${escapeHtml(b.label)}">${escapeHtml(b.label)} · <span data-buff="${escapeHtml(b.label)}"></span></div>`).join('')}</div>`;
     const st = G.carStats();
 
     // trasa
@@ -117,44 +120,46 @@ const UI = {
       trips = s.trips.map((t, i) => {
         const ts = TYPE_STYLE[t.type];
         if (i === 0 && t.state === 'driving') {
-          return `<div class="row trip">
+          return `<div class="row trip" data-key="t${t.id}-d">
             <div class="trip-head">${tile(ts.icon, ts.color)}<div class="row-main"><div class="row-title">${escapeHtml(t.client)}</div><div class="row-sub">${DATA.leadTypes[t.type].name} · ${t.dist} km · podpis ${fmtPct(t.close)}${t.risk ? ` · mandat ${f1(t.risk)}%` : ''}</div></div><div class="row-val" data-live="tripLeft"></div></div>
-            <div class="track"><div class="track-fill" data-live-bar="trip"></div><div class="track-car" data-live-pos="trip">${icon('car')}</div></div>
+            <div class="track"><div class="track-fill" data-smooth="trip"></div><div class="track-car" data-smooth="tripcar"><i>${icon('car')}</i></div></div>
           </div>`;
         }
         if (i === 0 && t.state === 'nofuel') {
-          return this.row({ cls: 'warn', tile: tile('fuel', C.red), title: 'Pusty bak', sub: `Spotkanie z: ${escapeHtml(t.client)} czeka. Potrzeba ${f1(G.tripFuel(t.dist, st))} l.`, right: this.pill('Do pełna', 'refuel', undefined, undefined, 'blue') });
+          return this.row({ key: `t${t.id}-n`, cls: 'warn', tile: tile('fuel', C.red), title: 'Pusty bak', sub: `Spotkanie z: ${escapeHtml(t.client)} czeka. Potrzeba ${f1(G.tripFuel(t.dist, st))} l.`, right: this.pill('Do pełna', 'refuel', undefined, undefined, 'blue') });
         }
-        return this.row({ tile: tile(ts.icon, ts.color), title: escapeHtml(t.client), sub: `${DATA.leadTypes[t.type].name} · ${t.dist} km · ok. ${Math.ceil(G.driveTime(t.dist, st))} s jazdy`, right: `<button class="icon-btn" data-act="cancelTrip" data-id="${i}" aria-label="Odwołaj">${icon('x')}</button>` });
+        return this.row({ key: `t${t.id}-q`, tile: tile(ts.icon, ts.color), title: escapeHtml(t.client), sub: `${DATA.leadTypes[t.type].name} · ${t.dist} km · ok. ${Math.ceil(G.driveTime(t.dist, st))} s jazdy`, right: `<button class="icon-btn" data-act="cancelTrip" data-id="${i}" aria-label="Odwołaj">${icon('x')}</button>` });
       }).join('');
+    } else {
+      trips = this.row({ key: 'notrip', tile: tile('calendar', '#3a3a3c'), title: '<span class="muted">Brak spotkań</span>', sub: 'Umów klienta z listy poniżej.' });
     }
 
     // skrzynka leadów
     let inbox = '';
     if (s.callActive) {
       const l = s.callActive.lead;
-      inbox += `<div class="row calling">${tile('phone', C.green)}<div class="row-main"><div class="row-title">Dzwonisz: ${escapeHtml(l.client)}</div><div class="row-sub">Szansa na spotkanie ${fmtPct(G.callChance(l))}</div></div><div class="dots"><i></i><i></i><i></i></div><div class="ttl"><div class="ttl-fill green" data-live-bar="call"></div></div></div>`;
+      inbox += `<div class="row calling" data-key="c${l.id}">${tile('phone', C.green)}<div class="row-main"><div class="row-title">Dzwonisz: ${escapeHtml(l.client)}</div><div class="row-sub">Szansa na spotkanie ${fmtPct(G.callChance(l))}</div></div><div class="dots"><i></i><i></i><i></i></div><div class="ttl"><div class="ttl-fill green" data-smooth="call"></div></div></div>`;
     }
     const blocked = !!s.callActive || G.calendarFull();
     inbox += s.inbox.map(l => {
       const ts = TYPE_STYLE[l.type];
       const tempIcon = { cold: 'snow', warm: 'sun', hot: 'flame' }[l.temp];
-      return `<div class="row lead">
+      return `<div class="row lead" data-key="l${l.id}">
         ${tile(ts.icon, ts.color)}
         <div class="row-main">
           <div class="row-title">${escapeHtml(l.client)}</div>
           <div class="row-sub">${DATA.leadTypes[l.type].name} · <span class="temp ${l.temp}">${icon(tempIcon)}${DATA.leadTemps[l.temp].name}</span> · ${l.dist} km</div>
-          <div class="row-meta"><b>${fmtMoney(G.leadPayout(l))}</b> · rozmowa ${fmtPct(G.callChance(l))} · podpis ${fmtPct(G.closeChance(l.type))}</div>
+          <div class="row-meta"><b>${fmtMoney(G.leadPayout(l))}</b> · rozmowa ${Math.round(G.callChance(l) * 100)}% · podpis ${Math.round(G.closeChance(l.type) * 100)}%</div>
         </div>
         <button class="call-btn" data-act="call" data-id="${l.id}" ${blocked ? 'disabled' : ''} aria-label="Zadzwoń">${icon('phone')}</button>
-        <div class="ttl"><div class="ttl-fill" data-ttl="${l.id}"></div></div>
+        <div class="ttl"><div class="ttl-fill" data-smooth="ttl" data-ttl="${l.id}"></div></div>
       </div>`;
     }).join('');
     if (!s.callActive && !s.inbox.length) {
-      inbox += `<div class="empty">${icon('inbox')}<div>${s.leads >= 1 ? 'Leady zaraz spłyną…' : 'Brak leadów. Wyślij SMS-y albo kup bazę.'}</div></div>`;
+      inbox += `<div class="empty" data-key="empty">${icon('inbox')}<div>${s.leads >= 1 ? 'Leady zaraz spłyną…' : 'Brak leadów. Wyślij SMS-y albo kup bazę.'}</div></div>`;
     }
     const inboxFoot = G.calendarFull() ? 'Kalendarz pełny — najpierw jedź na spotkania.' :
-      `Wiejskich przekonuje szacunek, premium prestiż auta, pilnych prędkość. Kalendarz: ${s.trips.length}/${CALENDAR_MAX}.`;
+      'Wiejskich przekonuje szacunek, premium prestiż auta, pilnych prędkość.';
 
     return `
     <h1 class="large">Biuro</h1>
@@ -169,7 +174,7 @@ const UI = {
       </div>
     </div>
     ${buffs}
-    ${trips ? this.section('W trasie', trips, `${escapeHtml(G.car().name)} · ${Math.round(st.speed)} km/h`) : ''}
+    ${this.section('W trasie', trips, `${escapeHtml(G.car().name)} · ${Math.round(st.speed)} km/h · kalendarz ${s.trips.length}/${CALENDAR_MAX}`)}
     ${this.section('Leady', inbox, inboxFoot, `${s.inbox.length}/${G.inboxMax()}`)}
     ${this.section('Pozyskiwanie', `
       ${this.row({ tile: tile('message', C.green), title: 'Wyślij SMS-y', sub: `<span data-live="smsInfo"></span>`, right: `<button class="pill" data-act="sms">Wyślij</button>` })}
@@ -422,36 +427,116 @@ const UI = {
   },
 
   openSheet(html, onOk) {
-    const m = document.getElementById('sheet');
-    m.querySelector('.sheet-box').innerHTML = '<div class="grabber"></div>' + html;
-    m.classList.remove('hidden');
+    const m = document.getElementById('sheet'), box = m.querySelector('.sheet-box');
+    clearTimeout(this._sheetT);
+    box.innerHTML = '<div class="grabber"></div>' + html;
+    box.style.transform = '';
+    box.scrollTop = 0;
+    m.classList.remove('hidden', 'closing');
     this.sheetOk = onOk || null;
   },
-  closeSheet() { document.getElementById('sheet').classList.add('hidden'); this.sheetOk = null; },
-  sheetOpen() { return !document.getElementById('sheet').classList.contains('hidden'); },
+  closeSheet() {
+    const m = document.getElementById('sheet');
+    this.sheetOk = null;
+    if (!this.sheetOpen()) return;
+    m.classList.add('closing');
+    this._sheetT = setTimeout(() => { m.classList.add('hidden'); m.classList.remove('closing'); }, REDUCED ? 0 : 280);
+  },
+  sheetOpen() { const m = document.getElementById('sheet'); return !m.classList.contains('hidden') && !m.classList.contains('closing'); },
+  initSheetDrag() {
+    const m = document.getElementById('sheet'), box = m.querySelector('.sheet-box');
+    let y0 = null, dy = 0, t0 = 0;
+    box.addEventListener('touchstart', e => { if (box.scrollTop > 0) return; y0 = e.touches[0].clientY; dy = 0; t0 = performance.now(); }, { passive: true });
+    box.addEventListener('touchmove', e => {
+      if (y0 === null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy > 0) { box.style.transition = 'none'; box.style.transform = `translateY(${dy}px)`; m.style.backgroundColor = `rgba(0,0,0,${0.5 * Math.max(0, 1 - dy / 400)})`; }
+    }, { passive: true });
+    box.addEventListener('touchend', () => {
+      if (y0 === null) return;
+      const v = dy / Math.max(1, performance.now() - t0);
+      y0 = null;
+      box.style.transition = ''; m.style.backgroundColor = '';
+      if (dy > 120 || (dy > 30 && v > 0.6)) this.closeSheet();
+      else box.style.transform = '';
+    });
+  },
 
+  toastQ: [],
   toast(text, kind) {
-    const box = document.getElementById('toasts');
-    let t = [...box.children].find(x => x.dataset.text === text);
-    if (t) {
-      t.dataset.count = (+t.dataset.count || 1) + 1;
-      t.querySelector('.n').textContent = '×' + t.dataset.count;
-      t.classList.remove('out');
-      clearTimeout(t._t1); clearTimeout(t._t2);
-    } else {
-      t = document.createElement('div');
-      t.className = 'toast ' + (kind || '');
-      t.dataset.text = text;
-      t.innerHTML = `<span class="dot"></span><span class="tx"></span><span class="n"></span>`;
-      t.querySelector('.tx').textContent = text;
-      box.prepend(t);
-      while (box.children.length > 3) box.lastChild.remove();
+    const cur = this._toastCur;
+    if (cur && cur.text === text) { cur.n++; this.drawToast(false); this.armToast(); return; }
+    const q = this.toastQ.find(x => x.text === text);
+    if (q) { q.n++; return; }
+    this.toastQ.push({ text, kind: kind || '', n: 1 });
+    while (this.toastQ.length > 3) this.toastQ.splice(this.toastQ.findIndex(x => x.kind !== 'gold') >= 0 ? this.toastQ.findIndex(x => x.kind !== 'gold') : 0, 1);
+    if (!cur) this.nextToast();
+  },
+  nextToast() {
+    const el = this.toastEl();
+    this._toastCur = this.toastQ.shift() || null;
+    if (!this._toastCur) { el.classList.remove('show'); return; }
+    const was = el.classList.contains('show');
+    this.drawToast(was);
+    el.classList.add('show');
+    this.armToast();
+  },
+  armToast() {
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => this.nextToast(), this.toastQ.length ? 1300 : 2400);
+  },
+  toastEl() {
+    let el = document.querySelector('#toasts .toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = '<div class="toast-in"><span class="dot"></span><span class="tx"></span><span class="n"></span></div>';
+      document.getElementById('toasts').appendChild(el);
     }
-    t._t1 = setTimeout(() => t.classList.add('out'), 2300);
-    t._t2 = setTimeout(() => t.remove(), 2700);
+    return el;
+  },
+  drawToast(swap) {
+    const el = this.toastEl(), t = this._toastCur, inner = el.firstChild;
+    el.dataset.kind = t.kind;
+    inner.querySelector('.tx').textContent = t.text;
+    inner.querySelector('.n').textContent = t.n > 1 ? '×' + t.n : '';
+    if (swap && !REDUCED && inner.animate) inner.animate([{ opacity: 0, transform: 'translateY(8px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 300, easing: EASE_OUT });
   },
   flashMoney() {
-    document.querySelectorAll('[data-live="money"]').forEach(el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
+    document.querySelectorAll('.hero [data-live="money"]').forEach(el => DOM.pop(el));
+  },
+
+  /* ---------- płynne wartości: co klatkę, interpolowane między tickami ---------- */
+  frame(acc) {
+    const s = Game.s, now = performance.now();
+    const dt = Math.min(0.1, (now - (this._lt || now)) / 1000);
+    this._lt = now;
+    // licznik pieniędzy dojeżdża do wartości zamiast skakać
+    if (this._money === undefined || !isFinite(this._money)) this._money = s.money;
+    const diff = s.money - this._money;
+    if (Math.abs(diff) <= Math.max(0.5, Math.abs(s.money) * 2e-4) || REDUCED) this._money = s.money;
+    else this._money += diff * Math.min(1, dt * 6);
+    const mtxt = fmtMoney(this._money);
+    document.querySelectorAll('[data-live="money"]').forEach(el => { if (el.textContent !== mtxt) el.textContent = mtxt; });
+
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const trip = s.trips[0] && s.trips[0].state === 'driving' ? s.trips[0] : null;
+    const tp = trip ? clamp(1 - Math.max(0, trip.left - acc) / trip.total) : 0;
+    const cp = s.callActive ? clamp(1 - Math.max(0, s.callActive.left - acc) / s.callActive.total) : 0;
+    document.querySelectorAll('[data-smooth]').forEach(el => {
+      const k = el.dataset.smooth;
+      if (k === 'trip') el.style.transform = `scaleX(${tp.toFixed(4)})`;
+      else if (k === 'tripcar') el.style.transform = `translateX(${(tp * 100).toFixed(3)}%)`;
+      else if (k === 'call') el.style.transform = `scaleX(${cp.toFixed(4)})`;
+      else if (k === 'ttl') {
+        const l = s.inbox.find(x => x.id === +el.dataset.ttl);
+        if (!l) return;
+        const v = clamp((l.ttl - acc) / l.maxTtl);
+        el.style.transform = `scaleX(${v.toFixed(4)})`;
+        const low = l.ttl < 8;
+        if (el.classList.contains('low') !== low) el.classList.toggle('low', low);
+      }
+    });
   },
 
   /* ---------- AKTUALIZACJA NA ŻYWO ---------- */
@@ -460,7 +545,6 @@ const UI = {
     const next = DATA.ranks[rk + 1], curAt = DATA.ranks[rk].at * ind.reqRep;
     const trip = s.trips[0] && s.trips[0].state === 'driving' ? s.trips[0] : null;
     const vals = {
-      money: fmtMoney(s.money),
       leads: fmtNum(Math.floor(s.leads)),
       rep: fmtNum(Math.floor(s.rep)),
       fuelL: `${f1(s.fuel)} l`,
@@ -482,28 +566,23 @@ const UI = {
     const bars = {
       fuel: s.fuel / st.tank,
       rank: next ? (s.rep - curAt) / (next.at * ind.reqRep - curAt) : 1,
-      call: s.callActive ? 1 - s.callActive.left / s.callActive.total : 0,
-      trip: trip ? 1 - trip.left / trip.total : 0
     };
     document.querySelectorAll('[data-live-bar]').forEach(el => {
       const v = bars[el.dataset.liveBar];
       if (v !== undefined) el.style.width = (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%';
     });
-    const carPos = document.querySelector('[data-live-pos="trip"]');
-    if (carPos) carPos.style.left = `calc(${(Math.max(0, Math.min(1, bars.trip)) * 100).toFixed(1)}% - 12px)`;
     const fuelBar = document.querySelector('[data-live-bar="fuel"]');
     if (fuelBar) fuelBar.classList.toggle('low', bars.fuel < 0.2);
-    s.inbox.forEach(l => {
-      const el = document.querySelector(`[data-ttl="${l.id}"]`);
-      if (el) { el.style.width = (l.ttl / l.maxTtl * 100).toFixed(1) + '%'; el.classList.toggle('low', l.ttl < 8); }
-    });
-    document.querySelectorAll('[data-cost]').forEach(el => { el.disabled = s.money < +el.dataset.cost; });
+    document.querySelectorAll('[data-cost]').forEach(el => { const d = s.money < +el.dataset.cost; if (el.disabled !== d) el.disabled = d; });
     const sms = document.querySelector('[data-act="sms"]');
     if (sms) sms.disabled = s.smsCd > 0;
     s.buffs.forEach(b => { const el = document.querySelector(`[data-buff="${CSS.escape(b.label)}"]`); if (el) el.textContent = Math.ceil(b.left) + ' s'; });
     if (this.logDirty) {
       const log = document.getElementById('log');
-      if (log) log.innerHTML = s.log.slice(0, 10).map(l => `<div class="log-row ${l.k}"><span class="dot"></span><div>${l.t}</div></div>`).join('') || '<div class="log-row"><span class="dot"></span><div class="muted">Cisza. Wybierz lead i dzwoń.</div></div>';
+      if (log) {
+        s.log.forEach((l, i) => { if (!l.i) l.i = 'o' + i + Math.random().toString(36).slice(2, 6); });
+        DOM.patch(log, s.log.slice(0, 10).map(l => `<div class="log-row ${l.k}" data-key="${l.i}"><span class="dot"></span><div>${l.t}</div></div>`).join('') || '<div class="log-row" data-key="none"><span class="dot"></span><div class="muted">Cisza. Wybierz lead i dzwoń.</div></div>', log.childElementCount > 0);
+      }
       this.logDirty = false;
     }
   }

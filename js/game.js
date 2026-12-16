@@ -255,7 +255,8 @@ const Game = {
     this.emit('change');
   },
   log(text, kind) {
-    this.s.log.unshift({ t: text, k: kind || '' });
+    this._logSeq = (this._logSeq || 0) + 1;
+    this.s.log.unshift({ t: text, k: kind || '', i: Date.now().toString(36) + this._logSeq });
     if (this.s.log.length > 30) this.s.log.length = 30;
     this.emit('log');
   },

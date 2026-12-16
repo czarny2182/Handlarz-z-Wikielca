@@ -59,7 +59,9 @@ function carSVG(carId, parts, opts) {
   const S = CAR_SCALE;
   const ox = (CAR_W - M.L * S) / 2;
   const X = x => ox + x * S;
-  const uid = 'c' + Math.random().toString(36).slice(2, 7);
+  let h = 5381; const key = JSON.stringify([carId, P, opts]);
+  for (let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) | 0;
+  const uid = 'c' + (h >>> 0).toString(36); // stałe id = brak migania przy odświeżaniu
   const mono = !!opts.mono;
 
   // zawieszenie

@@ -37,6 +37,7 @@
     }
     acc += dt;
     while (acc >= TICK) { Game.tick(TICK); acc -= TICK; }
+    UI.frame(acc);
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
