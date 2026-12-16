@@ -104,7 +104,7 @@ const Save = {
     if (!obj || typeof obj !== 'object' || !('money' in obj)) throw new Error('To nie wygląda na zapis gry');
     return sanitizeState(mergeDefaults(defaultState(), obj));
   },
-  wipe() { localStorage.removeItem(SAVE_KEY); }
+  wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 };
 
 /* ---------- formatowanie ---------- */
