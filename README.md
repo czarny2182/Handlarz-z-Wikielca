@@ -5,7 +5,7 @@ Przeglądarkowa gra clicker/idle o handlowcu, który zaczyna od sprzedawania Int
 ## Co jest w grze
 
 - **Biuro** – wielki przycisk „Dzwoń” (szansa na umowę, prowizja, reputacja), leady (kupowane albo „Wyślij SMS-y” z cooldownem), paliwo zużywane przy dojazdach, tankowanie.
-- **Garaż** – auto narysowane w SVG, które zmienia wygląd z każdą częścią. Warsztat ma 46 części w 3 kategoriach:
+- **Garaż** – auto narysowane w SVG, które zmienia wygląd z każdą częścią. Warsztat ma 53 części w 3 kategoriach:
   - 🔧 **Normalny** – felgi, opony, gwint, chip Stage 1–3, intercooler, dwumasa, wydech… (spalanie i szybkość)
   - 🌲 **Wieś** – cięte sprężyny, choinki, LED pod autem, prosta rura, naklejki JDM, spojler od innego auta, szyberdach z taśmy… (szacunek, ale też ryzyko mandatu)
   - 💎 **Ultra** – bodykit, swap silnika, turbo, airride, wrap, nitro, drzwi lambo… (bardzo drogie, duże bonusy)
@@ -13,7 +13,7 @@ Przeglądarkowa gra clicker/idle o handlowcu, który zaczyna od sprzedawania Int
 - **Branże** – Internet → Telefony → Auta używane → Nieruchomości → Jachty → Prywatne odrzutowce. Przebranżowienie (rebirth) daje stały mnożnik ×1,5 do prowizji. Przed decyzją widać dokładnie nagrodę i ryzyko.
 - **Rangi** w każdej branży: Stażysta → Handlowiec → Senior → Kierownik → Prezes.
 - **Eventy losowe** co 6–10 minut, dopasowane do branży i stylu tuningu.
-- **Statystyki i 35 osiągnięć** (każde daje +1% prowizji na zawsze).
+- **Statystyki i 34 osiągnięć** (każde daje +1% prowizji na zawsze).
 - **Zapis**: automatycznie co 10 s w przeglądarce, do tego eksport/import jako tekst. Postęp offline (zespół pracuje na pół gwizdka do 4 h).
 
 ## Struktura plików
