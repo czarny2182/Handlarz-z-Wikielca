@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Handlowiec Simulator</title>
+  <meta name="description" content="Gra clicker/idle o handlowcu z Wikielca. Dzwoń, sprzedawaj, tuninguj Borę.">
+  <meta name="theme-color" content="#0f1115">
+  <!-- PWA / iOS -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Handlowiec">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="hud-row">
+        <div class="hud-item money" title="Kasa"><span class="ico">💰</span><span data-live="money">0 zł</span></div>
+        <div class="hud-item" title="Leady"><span class="ico">📇</span><span data-live="leads">0</span></div>
+        <div class="hud-item" title="Reputacja"><span class="ico">⭐</span><span data-live="rep">0</span></div>
+      </div>
+      <div class="hud-row small">
+        <div class="hud-fuel" title="Paliwo">
+          <span class="ico">⛽</span>
+          <div class="bar"><div class="bar-fill" data-live-bar="fuel"></div><span class="bar-text" data-live="fuel">0 l</span></div>
+        </div>
+        <div class="hud-rank"><span data-live="industryIcon"></span> <span data-live="rankName"></span></div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section id="tab-office" class="tab active" aria-label="Biuro"></section>
+      <section id="tab-garage" class="tab" aria-label="Garaż"></section>
+      <section id="tab-shop" class="tab" aria-label="Sklep"></section>
+      <section id="tab-industry" class="tab" aria-label="Branże"></section>
+      <section id="tab-stats" class="tab" aria-label="Statystyki"></section>
+    </main>
+
+    <nav id="tabbar">
+      <button data-tab="office" class="active"><span>🏢</span>Biuro</button>
+      <button data-tab="garage"><span>🚗</span>Garaż</button>
+      <button data-tab="shop"><span>🛒</span>Sklep</button>
+      <button data-tab="industry"><span>📈</span>Branże</button>
+      <button data-tab="stats"><span>📊</span>Statystyki</button>
+    </nav>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal" class="hidden" role="dialog" aria-modal="true"><div class="modal-box"></div></div>
+  <div id="fx-layer"></div>
+
+  <noscript>Ta gra wymaga JavaScriptu. Nawet w Wikielcu już mają.</noscript>
+
+  <script src="js/data.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/carsvg.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
